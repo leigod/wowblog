@@ -347,7 +347,8 @@ import {
   UserFilled,
   Brush,
   PriceTag,
-  Files
+  Files,
+  Key
 } from '@element-plus/icons-vue'
 import IconifyIcon from '@/components/IconIfy.vue'
 import NotificationPanel from '@/components/NotificationPanel.vue'
@@ -590,6 +591,13 @@ const menuItems = computed(() => [
     title: t('admin.general.side.menu.logs'),
     roles: ['Admin']
   },
+  {
+    index: '16',
+    route: '/admin/tokens',
+    icon: Key,
+    title: t('admin.general.side.menu.tokens'),
+    roles: ['Admin']
+  },
   // ==================== Author 个人博客工作台 ====================
   // 仅 Author 角色可见；Admin 想预览可直接访问 /creator/* 路由（不在菜单展示）
   {
@@ -633,6 +641,13 @@ const menuItems = computed(() => [
     route: '/creator/articles',
     icon: Files,
     title: t('creator.menu.articles'),
+    roles: ['Author']
+  },
+  {
+    index: '27',
+    route: '/creator/tokens',
+    icon: Key,
+    title: t('creator.menu.tokens'),
     roles: ['Author']
   }
 ])

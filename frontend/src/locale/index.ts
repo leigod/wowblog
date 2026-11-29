@@ -46,7 +46,8 @@ const buildAdminMessages = (locale: 'zh-CN' | 'en-US') => {
       docbook: adminModules.docbook[locale],
       doc: adminModules.doc[locale],
       settings: adminModules.settings[locale],
-      appearance: adminModules.appearance[locale]
+      appearance: adminModules.appearance[locale],
+      tokens: adminModules.tokens[locale]
     }
   }
 }

@@ -6,7 +6,8 @@ export default {
     categories: '分类管理',
     series: '系列管理',
     navs: '导航管理',
-    articles: '文章管理'
+    articles: '文章管理',
+    tokens: 'API 令牌'
   },
   articles: {
     pinned: '已置顶',

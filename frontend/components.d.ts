@@ -145,6 +145,7 @@ declare module 'vue' {
     TableRowInsertIcon: typeof import('./src/components/tiptap-icons/table-row-insert-icon.vue')['default']
     TaxonomyPage: typeof import('./src/components/collection/TaxonomyPage.vue')['default']
     TiptapEditor: typeof import('./src/components/TiptapEditor.vue')['default']
+    TokenManager: typeof import('./src/components/TokenManager.vue')['default']
     TrashIcon: typeof import('./src/components/tiptap-icons/trash-icon.vue')['default']
     UnderlineIcon: typeof import('./src/components/tiptap-icons/underline-icon.vue')['default']
     Undo2Icon: typeof import('./src/components/tiptap-icons/undo2-icon.vue')['default']

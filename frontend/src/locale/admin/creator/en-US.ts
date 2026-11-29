@@ -6,7 +6,8 @@ export default {
     categories: 'Categories',
     series: 'Series',
     navs: 'Navigation',
-    articles: 'Articles'
+    articles: 'Articles',
+    tokens: 'API Tokens'
   },
   articles: {
     pinned: 'Pinned',

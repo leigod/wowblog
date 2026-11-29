@@ -21,6 +21,7 @@ import doc from './doc/index'
 import settings from './settings/index'
 import appearance from './appearance/index'
 import creator from './creator/index'
+import tokens from './tokens/index'
 
 // 导出合并后的语言对象
 export default {
@@ -40,6 +41,7 @@ export default {
   doc,
   settings,
   appearance,
-  creator
+  creator,
+  tokens
   // 可以添加更多模块
 }

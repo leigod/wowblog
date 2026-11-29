@@ -51,7 +51,8 @@ export default {
       users: 'Users',
       docbooks: 'Document system',
       messages: 'Notifications',
-      logs: 'Admin Logs'
+      logs: 'Admin Logs',
+      tokens: 'API Tokens'
     }
   },
   breadcrumb: {

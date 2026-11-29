@@ -13,7 +13,7 @@
         <div class="login-header">
           <!-- 品牌 favicon：点击回网站首页 -->
           <div class="brand-mark" @click="$router.push('/')">
-            <img v-if="appStore.site_favicon" :src="appStore.site_favicon" alt="首页" class="brand-logo" :title="appStore.site_title" />
+            <img v-if="appStore.site_favicon" :src="appStore.site_favicon" alt="首页" class="brand-logo" :title="appStore.site_title || undefined" />
             <template v-else>{{ (appStore.site_title || $t('login.title') || 'W').trim().charAt(0).toUpperCase() }}</template>
           </div>
           <h1 class="site-title">{{ appStore.site_title || $t('login.title') }}</h1>

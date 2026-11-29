@@ -108,7 +108,7 @@
             >
               {{ t('notification.mark_as_read') }}
             </el-button>
-            <el-dropdown trigger="click" @command="handleItemCommand(item)">
+            <el-dropdown trigger="click" @command="(command: string) => handleItemCommand(item, command)">
               <el-button :icon="MoreFilled" circle size="small" />
               <template #dropdown>
                 <el-dropdown-menu>

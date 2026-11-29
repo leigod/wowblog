@@ -49,6 +49,9 @@ const UserManagementView = () => import('@/views/admin/UserManagementView.vue')
 const EditArticleView = () => import('@/views/admin/EditArticleView.vue')
 const CommentManagementView = () => import('@/views/admin/CommentManagementView.vue')
 const AdminLogsView = () => import('@/views/admin/AdminLogsView.vue')
+// API 令牌管理：主工作台管全部，Blog 工作台只管自己的
+const AdminTokensView = () => import('@/views/admin/TokenManagementView.vue')
+const CreatorTokensView = () => import('@/views/creator/CreatorTokensView.vue')
 // Author 个人博客工作台（Creator）
 const CreatorSettingsView = () => import('@/views/creator/CreatorSettingsView.vue')
 const CreatorAppearanceView = () => import('@/views/creator/CreatorAppearanceView.vue')
@@ -525,6 +528,12 @@ const router = createRouter({
           name: 'admin-logs',
           component: AdminLogsView,
           meta: { layout: 'admin', title: '操作日志', roles: ['Admin'] }
+        },
+        {
+          path: 'tokens',
+          name: 'admin-tokens',
+          component: AdminTokensView,
+          meta: { layout: 'admin', title: 'API 令牌', roles: ['Admin'] }
         }
       ]
     },
@@ -574,6 +583,12 @@ const router = createRouter({
           name: 'creator-articles',
           component: CreatorArticlesView,
           meta: { layout: 'admin', title: '文章管理', roles: ['Author', 'Admin'] }
+        },
+        {
+          path: 'tokens',
+          name: 'creator-tokens',
+          component: CreatorTokensView,
+          meta: { layout: 'admin', title: 'API 令牌', roles: ['Author', 'Admin'] }
         }
       ]
     },
