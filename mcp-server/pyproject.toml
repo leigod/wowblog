@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wowblog-mcp"
+version = "0.1.0"
+description = "WowBlog MCP Server - 让本地 Agent 通过 API 令牌向 WowBlog 提交文章"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+    "mcp>=1.2.0,<2.0.0",
+    "httpx>=0.27.0",
+]
+
+[project.scripts]
+wowblog-mcp = "wowblog_mcp.server:main"
+
+[tool.setuptools.packages.find]
+include = ["wowblog_mcp*"]

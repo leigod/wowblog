@@ -2,7 +2,7 @@
 -- 由 mysqldump --no-data 从当前开发库导出，仅含表结构，不含任何真实业务数据。
 -- 下方 INSERT 均为占位模板（示例管理员 / 示例配置）。
 -- 初始管理员：admin / yourname@example.com，初始密码 admin123456，首次登录后请立即修改。
--- alembic_version 已写入当前 head（9e2b7c4a1f6d），保持与 alembic/versions/ 一致。
+-- alembic_version 已写入当前 head（e4b1c7a9f2d8），保持与 alembic/versions/ 一致。
 --
 -- MySQL dump 10.13  Distrib 8.4.4, for macos15 (arm64)
 --
@@ -260,6 +260,8 @@ CREATE TABLE `wb_config` (
   `enabled_oauth_providers` json DEFAULT NULL COMMENT '启用的 OAuth provider 列表',
   `sensitive_words_enabled` int(11) DEFAULT NULL COMMENT '是否启用敏感词过滤，0=关闭，1=启用',
   `article_review_enabled` int(11) NOT NULL DEFAULT '1' COMMENT '文章审核开关：1=开启（作者发布固定草稿待审核），0=关闭（作者可选发布状态）',
+  `watermark_enabled` int(11) NOT NULL DEFAULT '0' COMMENT '图片水印开关：1=开启，0=关闭',
+  `watermark_mode` varchar(10) NOT NULL DEFAULT 'corner' COMMENT '水印样式：corner=右下角单戳，tile=平铺防裁剪',
   PRIMARY KEY (`id`),
   KEY `idx_docbook` (`default_docbook_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4;
@@ -542,6 +544,8 @@ CREATE TABLE `wb_user_blogs` (
   `favicon` varchar(255) DEFAULT NULL COMMENT 'blog favicon（建议 32x32/64x64 方形 PNG）',
   `social_links` json DEFAULT NULL COMMENT '社媒账号列表 JSON：[{"platform":"github","url":"..."}]',
   `homepage_layout` enum('magazine','stacked','grid') NOT NULL DEFAULT 'magazine' COMMENT '首页布局风格',
+  `watermark_enabled` int(11) DEFAULT NULL COMMENT 'blog图片水印开关：NULL=跟随全站，0=关闭，1=开启',
+  `watermark_mode` varchar(10) DEFAULT NULL COMMENT '水印样式：NULL=跟随全站，corner=右下角，tile=平铺',
   `createtime` int(11) DEFAULT NULL COMMENT '开通时间戳（版权年份起点）',
   `updatetime` int(11) DEFAULT NULL COMMENT '更新时间戳',
   PRIMARY KEY (`id`),
@@ -709,7 +713,31 @@ CREATE TABLE `wb_users_data` (
 -- Dump completed on 2026-11-18 15:36:10
 
 -- 初始模板数据（无真实用户数据）
-INSERT INTO `alembic_version` (`version_num`) VALUES ('9e2b7c4a1f6d');
+--
+-- Table structure for table `wb_api_tokens`
+--
+
+DROP TABLE IF EXISTS `wb_api_tokens`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `wb_api_tokens` (
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `user_id` int(11) NOT NULL COMMENT '归属用户ID',
+  `name` varchar(100) NOT NULL COMMENT '令牌名称（用户自定义）',
+  `token_hash` varchar(64) NOT NULL COMMENT '令牌明文 SHA-256 十六进制',
+  `prefix` varchar(16) NOT NULL COMMENT '明文前缀（wblive_xxxx），仅用于列表识别',
+  `scopes` text NOT NULL COMMENT '权限范围 JSON 数组字符串',
+  `revoked` int(11) NOT NULL DEFAULT '0' COMMENT '是否吊销：1=吊销 0=有效',
+  `expires_at` int(11) DEFAULT NULL COMMENT '过期时间戳（秒），NULL=永不过期',
+  `last_used_at` int(11) DEFAULT NULL COMMENT '最后使用时间戳（秒）',
+  `createtime` int(11) NOT NULL COMMENT '创建时间戳（秒）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_api_token_hash` (`token_hash`),
+  KEY `ix_api_token_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+INSERT INTO `alembic_version` (`version_num`) VALUES ('e4b1c7a9f2d8');
 
 INSERT INTO `wb_config` (`id`, `site_title`, `site_logo`, `site_favicon`, `language`, `dark_mode`, `disable_comment`, `default_homepage`, `default_docbook_id`, `doc_subdomain`, `doc_comment`, `message_push_method`, `polling_interval`, `footer_config`, `enable_register`, `register_role`, `enable_article_review_notification`, `article_review_notification_roles`) VALUES
 (1, 'WOW Blog', '/wow_blog_logo.svg', '/favicon.ico', 'zh-CN', 'system', 0, 'blog', NULL, NULL, 1, 'websocket', 30, '{\"logo_url\": \"/wow_blog_logo.svg\", \"site_description\": \"一个具有社交功能的团队Blog系统，并能创建专业的文档系统。\", \"social_media\": [{\"icon\": \"ant-design:zhihu-circle-filled\", \"url\": \"http://www.zhihu.com/user/123456\"}, {\"icon\": \"mage:tiktok-circle\", \"url\": \"http://www.douyin.com/user/231231231\"}, {\"icon\": \"simple-icons:xiaohongshu\", \"url\": \"http://www.xiaohongshu.com/user/12312312\"}, {\"icon\": \"ri:weibo-fill\", \"url\": \"http://weibo.com/\"}, {\"icon\": \"streamline-ultimate:bilibili-logo-bold\", \"url\": \"http://www.bilibili.com/\"}], \"nav_groups\": [{\"group_name\": \"产品\", \"links\": [{\"name\": \"Blog系统\", \"url\": \"\"}, {\"name\": \"文档系统\", \"url\": \"\"}]}, {\"group_name\": \"公司\", \"links\": [{\"name\": \"服务协议\", \"url\": \"\"}, {\"name\": \"隐私协议\", \"url\": \"\"}]}, {\"group_name\": \"联系我们\", \"links\": [{\"name\": \"contact@company.com\", \"url\": \"\"}]}], \"copyright\": \"WOW Blog\", \"icp_info\": [{\"text\": \"津ICP备 12345-5号\", \"url\": \"http://ww.mii.org.cn/\"}]}', 1, 'User', 1, '[\"Admin\",\"Editor\"]');

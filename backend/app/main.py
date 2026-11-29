@@ -15,7 +15,7 @@ from app.exceptions import (
     general_exception_handler
 )
 from app.routers import blog, users, media, auth, docbook, doc, notifications, admin_comments, member_invitations, websocket
-from app.routers import admin_logs
+from app.routers import admin_logs, api_tokens, mcp
 from app.middleware.admin_audit import admin_audit_middleware
 from app.internal import admin, upload, articles, creator
 from app.dependencies.authentication import get_current_active_admin_user, get_current_blog_owner
@@ -104,6 +104,12 @@ app.add_middleware(
     same_site="lax",
     https_only=_is_production,
 )
+
+# API 令牌管理（网页工作台调用，JWT 鉴权，两级权限）
+app.include_router(api_tokens.router, prefix='/api', tags=['api_tokens'])
+
+# MCP 业务接口（本地 Agent 调用，API 令牌鉴权）
+app.include_router(mcp.router, prefix='/api', tags=['mcp'])
 
 # 注册异常处理器
 app.add_exception_handler(HTTPException, http_exception_handler)
