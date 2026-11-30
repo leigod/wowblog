@@ -11,6 +11,10 @@
         :label="t('admin.article.list.tab.published') + ` (${totalPublished})`"
         name="published"
       />
+      <el-tab-pane
+        :label="t('admin.article.list.tab.pending') + ` (${totalPending})`"
+        name="pending"
+      />
       <el-tab-pane :label="t('admin.article.list.tab.draft') + ` (${totalDrafts})`" name="drafts" />
       <el-tab-pane
         :label="t('admin.article.list.tab.scheduled') + ` (${totalScheduled})`"
@@ -34,6 +38,14 @@
       <el-button class="filter-button" icon="Filter" @click="handleShowFilterDialog">{{
         t('admin.article.list.filter')
       }}</el-button>
+      <el-button
+        v-if="activeStatus === 'deleted'"
+        type="danger"
+        plain
+        :icon="Delete"
+        :loading="emptyingDeleted"
+        @click="handleEmptyDeleted"
+      >{{ t('admin.article.list.clear_deleted') }}</el-button>
 
       <!-- Filter Dialog -->
       <el-dialog
@@ -178,6 +190,7 @@
             />
             <span class="author-name">{{ article.author_full_name }}</span> ·
             <span class="publish-date">{{ formatDateTime(article.createtime) }}</span>
+            <span class="article-category">{{ t('admin.article.list.table.head.category') }}：{{ article.category_name || t('creator.articles.no_category') }}</span>
           </div>
         </div>
 
@@ -224,7 +237,15 @@
                     <el-icon><Sort /></el-icon>
                     {{ t('admin.article.list.table.menu.set_sort') }}
                   </el-dropdown-item>
-                  <el-dropdown-item v-if="activeStatus === 'drafts'" command="preview">
+                  <el-dropdown-item v-if="activeStatus === 'pending'" command="approve">
+                    <el-icon><DocumentChecked /></el-icon>
+                    {{ t('admin.article.list.table.menu.approve') }}
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="activeStatus === 'pending'" command="reject">
+                    <el-icon><Close /></el-icon>
+                    {{ t('admin.article.list.table.menu.reject') }}
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="activeStatus === 'drafts' || activeStatus === 'pending'" command="preview">
                     <el-icon><View /></el-icon> {{ t('admin.article.list.table.menu.preview') }}
                   </el-dropdown-item>
                   <el-dropdown-item v-if="activeStatus === 'scheduled'" command="cancel">
@@ -294,6 +315,11 @@
       </el-table-column>
       <el-table-column prop="slug" :label="t('admin.article.list.table.head.slug')">
         <template #default="scope"> /{{ scope.row.slug }} </template>
+      </el-table-column>
+      <el-table-column :label="t('admin.article.list.table.head.category')" width="140">
+        <template #default="scope">
+          <span class="article-category">{{ scope.row.category_name || t('creator.articles.no_category') }}</span>
+        </template>
       </el-table-column>
       <el-table-column prop="is_pin" :label="t('admin.article.list.table.head.top')" width="100">
         <template #default="scope">
@@ -365,7 +391,15 @@
                     <el-icon><Sort /></el-icon>
                     {{ t('admin.article.list.table.menu.set_sort') }}
                   </el-dropdown-item>
-                  <el-dropdown-item v-if="activeStatus === 'drafts'" command="preview">
+                  <el-dropdown-item v-if="activeStatus === 'pending'" command="approve">
+                    <el-icon><DocumentChecked /></el-icon>
+                    {{ t('admin.article.list.table.menu.approve') }}
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="activeStatus === 'pending'" command="reject">
+                    <el-icon><Close /></el-icon>
+                    {{ t('admin.article.list.table.menu.reject') }}
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="activeStatus === 'drafts' || activeStatus === 'pending'" command="preview">
                     <el-icon><View /></el-icon> {{ t('admin.article.list.table.menu.preview') }}
                   </el-dropdown-item>
                   <el-dropdown-item v-if="activeStatus === 'scheduled'" command="cancel">
@@ -437,6 +471,7 @@ import {
   getArticleAuthorsList,
   getArticleTagsList,
   deleteArticle,
+  emptyDeletedArticles,
   updateArticleStatus,
   updateArticleSort,
   updateArticleOpStatus,
@@ -451,6 +486,9 @@ interface Article {
   authorAvatar: string
   date: string
   slug: string
+  status?: string
+  category_name?: string
+  blog_category_name?: string
   is_pin: number
   is_featured: number
   is_recommend: number
@@ -478,15 +516,19 @@ const currentPage1 = ref(1)
 const currentPage2 = ref(1)
 const currentPage3 = ref(1)
 const currentPage4 = ref(1)
+const currentPage5 = ref(1)
 const pageSize1 = ref(10)
 const pageSize2 = ref(10)
 const pageSize3 = ref(10)
 const pageSize4 = ref(10)
+const pageSize5 = ref(10)
 const totalPublished = ref(0)
+const totalPending = ref(0)
 const totalDrafts = ref(0)
 const totalScheduled = ref(0)
 const totalDeleted = ref(0)
 const inputSearch = ref('')
+const emptyingDeleted = ref(false)
 
 // Date filter methods
 const handleDateRangeChange = (range: string) => {
@@ -498,6 +540,8 @@ const handleDateRangeChange = (range: string) => {
 const getEmptyStateIcon = () => {
   switch (activeStatus.value) {
     case 'published':
+      return DocumentChecked
+    case 'pending':
       return DocumentChecked
     case 'drafts':
       return Document
@@ -527,6 +571,8 @@ const getEmptyStateTitle = () => {
   switch (activeStatus.value) {
     case 'published':
       return t('admin.article.list.empty.published.title')
+    case 'pending':
+      return t('admin.article.list.empty.pending.title')
     case 'drafts':
       return t('admin.article.list.empty.draft.title')
     case 'scheduled':
@@ -542,6 +588,8 @@ const getEmptyStateDescription = () => {
   switch (activeStatus.value) {
     case 'published':
       return t('admin.article.list.empty.published.description')
+    case 'pending':
+      return t('admin.article.list.empty.pending.description')
     case 'drafts':
       return t('admin.article.list.empty.draft.description')
     case 'scheduled':
@@ -641,10 +689,34 @@ const handleEditSort = (article: any) => {
 }
 
 const handleAction = (
-  command: 'pin' | 'sort' | 'preview' | 'cancel' | 'restore' | 'delete' | 'recommend' | 'featured',
+  command: 'pin' | 'sort' | 'preview' | 'cancel' | 'restore' | 'delete' | 'recommend' | 'featured' | 'approve' | 'reject',
   article: any
 ) => {
   switch (command) {
+    case 'approve':
+    case 'reject': {
+      const isApprove = command === 'approve'
+      const dialog = isApprove ? 'review_approve' : 'review_reject'
+      ElMessageBox.confirm(
+        t(`admin.article.dialog.${dialog}.description`),
+        t(`admin.article.dialog.${dialog}.title`),
+        {
+          confirmButtonText: t(`admin.article.dialog.${dialog}.confirm`),
+          cancelButtonText: t(`admin.article.dialog.${dialog}.cancel`),
+          type: isApprove ? 'success' : 'warning'
+        }
+      ).then(async () => {
+        try {
+          await updateArticleStatus(article.id, isApprove ? 'published' : 'draft')
+          ElMessage.success(t(`admin.article.dialog.${dialog}.success`))
+          loadArticles()
+          loadArticlesCount()
+        } catch {
+          ElMessage.error(t(`admin.article.dialog.${dialog}.error`))
+        }
+      })
+      break
+    }
     case 'sort':
       handleEditSort(article)
       break
@@ -762,7 +834,7 @@ const handleAction = (
 // 返回的内层函数会被丢弃，command 永远传不进来（表现为点击菜单无反应）
 const onArticleAction = (
   article: any,
-  command: 'pin' | 'preview' | 'cancel' | 'restore' | 'delete' | 'recommend' | 'featured'
+  command: 'pin' | 'sort' | 'preview' | 'cancel' | 'restore' | 'delete' | 'recommend' | 'featured' | 'approve' | 'reject'
 ) => {
   handleAction(command, article)
 }
@@ -898,7 +970,7 @@ console.log(todayTimestamp, endOfDayTimestamp)
 const loadArticles = async () => {
   const params: ArticleSearchParams = {
     keyword: inputSearch.value || null,
-    status: activeStatus.value as 'draft' | 'published' | 'scheduled' | 'deleted' | null,
+    status: activeStatus.value as 'draft' | 'pending' | 'published' | 'scheduled' | 'deleted' | null,
     authors: null,
     tags: null,
     time: null
@@ -907,6 +979,10 @@ const loadArticles = async () => {
     params.status = 'published'
     currentPage.value = currentPage1.value
     pageSize.value = pageSize1.value
+  } else if (activeStatus.value === 'pending') {
+    params.status = 'pending'
+    currentPage.value = currentPage5.value
+    pageSize.value = pageSize5.value
   } else if (activeStatus.value === 'drafts') {
     params.status = 'draft'
     currentPage.value = currentPage2.value
@@ -982,9 +1058,42 @@ const loadArticlesCount = async () => {
   if (res.code == 1) {
     console.log(res.data)
     totalPublished.value = res.data.published
+    totalPending.value = res.data.pending || 0
     totalDrafts.value = res.data.draft
     totalScheduled.value = res.data.scheduled
     totalDeleted.value = res.data.deleted
+  }
+}
+
+// 已删除 Tab：批量永久清空（不可恢复，需二次确认）
+const handleEmptyDeleted = async () => {
+  try {
+    await ElMessageBox.confirm(
+      t('admin.article.dialog.batch_permanent_delete.description'),
+      t('admin.article.dialog.batch_permanent_delete.title'),
+      {
+        confirmButtonText: t('admin.article.dialog.batch_permanent_delete.confirm'),
+        cancelButtonText: t('admin.article.dialog.batch_permanent_delete.cancel'),
+        type: 'error'
+      }
+    )
+  } catch {
+    return
+  }
+  emptyingDeleted.value = true
+  try {
+    const res = await emptyDeletedArticles()
+    if (res.code === 1) {
+      ElMessage.success(t('admin.article.dialog.batch_permanent_delete.success'))
+      loadArticles()
+      loadArticlesCount()
+    } else {
+      ElMessage.error(res.msg || t('admin.article.dialog.batch_permanent_delete.error'))
+    }
+  } catch {
+    ElMessage.error(t('admin.article.dialog.batch_permanent_delete.error'))
+  } finally {
+    emptyingDeleted.value = false
   }
 }
 
@@ -992,6 +1101,8 @@ const handleSizeChange = (val: number) => {
   pageSize.value = val
   if (activeStatus.value === 'published') {
     pageSize1.value = val
+  } else if (activeStatus.value === 'pending') {
+    pageSize5.value = val
   } else if (activeStatus.value === 'drafts') {
     pageSize2.value = val
   } else if (activeStatus.value === 'scheduled') {
@@ -1006,6 +1117,8 @@ const handleCurrentChange = (val: number) => {
   currentPage.value = val
   if (activeStatus.value === 'published') {
     currentPage1.value = val
+  } else if (activeStatus.value === 'pending') {
+    currentPage5.value = val
   } else if (activeStatus.value === 'drafts') {
     currentPage2.value = val
   } else if (activeStatus.value === 'scheduled') {

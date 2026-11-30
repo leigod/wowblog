@@ -20,6 +20,16 @@ export default {
     sort_invalid: 'Please enter an integer',
     sort_success: 'Order updated',
     views: 'Views',
+    platform_category: 'Platform category',
+    blog_category: 'Blog category',
+    no_category: 'Uncategorized',
+    submit_for_review: 'Publish (submit for review)',
+    confirm_submit_review: 'The article will be pending review before it becomes public. Continue?',
+    submitted_success: 'Submitted for review, waiting for approval',
+    withdraw: 'Withdraw',
+    confirm_withdraw: 'Withdraw this submission? The article will return to drafts.',
+    withdraw_success: 'Submission withdrawn, article returned to drafts',
+    withdraw_failed: 'Failed to withdraw submission',
     meta_error: 'Operation failed'
   },
   settings: {

@@ -20,6 +20,16 @@ export default {
     sort_invalid: '请输入整数',
     sort_success: '排序已更新',
     views: '浏览量',
+    platform_category: '平台分类',
+    blog_category: 'Blog 分类',
+    no_category: '未分类',
+    submit_for_review: '发布（提交审核）',
+    confirm_submit_review: '提交后文章进入「待审核发布」，通过审核后才会公开，确定继续吗？',
+    submitted_success: '已提交审核，等待管理员放行',
+    withdraw: '撤回提交',
+    confirm_withdraw: '确定撤回发布申请吗？文章将返回草稿箱。',
+    withdraw_success: '已撤回，文章已返回草稿箱',
+    withdraw_failed: '撤回失败',
     meta_error: '操作失败'
   },
   settings: {

@@ -57,6 +57,7 @@ async def get_articles_count_by_status(db: AsyncSession = Depends(get_db)):
     # 创建包含所有可能状态的字典，默认值为0
     count_dict = {
         "draft": 0,
+        "pending": 0,
         "published": 0,
         "scheduled": 0,
         "deleted": 0
@@ -315,6 +316,14 @@ async def get_article_authors(db: AsyncSession = Depends(get_db), keyword: str =
 async def get_article_tags(db: AsyncSession = Depends(get_db), keyword: str = ''):
     tags = await crudArticles.get_article_tag_list(db, keyword=keyword)
     return success(data=tags)
+
+
+# 批量永久删除所有已删除文章（必须注册在 /articles/delete/{article_id} 之前，
+# 否则 "deleted" 会被当成 article_id 命中动态路由）
+@router.delete("/articles/delete/deleted", response_model=ApiResponse[dict])
+async def delete_all_deleted_articles(db: AsyncSession = Depends(get_db)):
+    count = await crudArticles.delete_all_deleted_articles(db)
+    return success(data={'deleted': count})
 
 
 # 删除文章

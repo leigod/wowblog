@@ -278,10 +278,11 @@
             </template>
           </el-form-item>
           <el-form-item :label="t('article_editor.status')" class="form-label">
-            <!-- creator 模式且站点审核开启：隐藏状态选择（固定草稿，由审核者放行） -->
+            <!-- creator 模式且站点审核开启：草稿 / 发布可选，选「发布」实际落为待审核发布 -->
             <template v-if="isCreatorMode && reviewEnabled">
-              <el-radio-group :model-value="'draft'" disabled>
+              <el-radio-group v-model="publishForm.status">
                 <el-radio label="draft" value="draft">{{ t('article_editor.status.draft') }}</el-radio>
+                <el-radio label="published" value="published">{{ t('article_editor.status.published') }}</el-radio>
               </el-radio-group>
               <div style="color: #909399; font-size: 12px; margin-top: 4px;">
                 {{ t('article_editor.review_pending_hint') }}
@@ -922,7 +923,7 @@ const route = useRoute()
 const isCreatorMode = computed(() => route.path.startsWith('/creator'))
 // 本页首次发布成功后记住新文章 ID；之后补封面等再次提交走更新，避免重复建文
 const currentArticleId = ref<string | number | null>(null)
-// 站点文章审核开关：开启时 creator 模式固定草稿（状态选择隐藏）
+// 站点文章审核开关：开启时 creator 模式「发布」落为待审核发布（pending）
 const reviewEnabled = computed(() => appStore.article_review_enabled)
 // Author 自己 blog 的分类/系列（creator 模式下显示，均非必填）
 const blogCategories = ref<{ id: number; name: string }[]>([])
@@ -962,10 +963,13 @@ const handlePublishArticle = async () => {
     // 获取用户角色
     const userRole = appStore.userRole
 
-    // Contributor 只能创建草稿；站点审核开启时 creator 模式（Author）同样固定草稿
+    // Contributor 只能创建草稿；站点审核开启时 creator 模式（Author）
+    // 选「发布」提交后落为待审核发布（pending），选「草稿」保持真草稿。
     let articleStatus = publishForm.status
-    if (userRole === 'Contributor' || (isCreatorMode.value && reviewEnabled.value)) {
+    if (userRole === 'Contributor') {
       articleStatus = 'draft'
+    } else if (isCreatorMode.value && reviewEnabled.value && articleStatus !== 'draft') {
+      articleStatus = 'pending'
     }
 
     const articleData = {

@@ -764,10 +764,12 @@ async def get_user_article_count(
 
     # 获取各状态文章数量
     published_count = await crudArticles.get_articles_count_by_author(db, author_id=user.id, status='published')
+    pending_count = await crudArticles.get_articles_count_by_author(db, author_id=user.id, status='pending')
     draft_count = await crudArticles.get_articles_count_by_author(db, author_id=user.id, status='draft')
 
     return success(data={
         'published': published_count,
+        'pending': pending_count,
         'draft': draft_count
     })
 
@@ -1079,12 +1081,14 @@ async def create_article_public(
     if user_role == 'Contributor' and article.status != 'draft':
         raise HTTPException(status_code=403, detail="Contributors can only create draft articles")
 
-    # 站点文章审核开启时，Author 提交一律固定草稿（服务端兜底，前端仅隐藏选择）
+    # 站点文章审核开启时，Author 选择「发布」提交后落为「待审核发布」（pending），
+    # 由 Admin/Editor 放行；选「草稿」仍是真草稿。非 draft 状态一律转 pending，
+    # 避免通过定时发布等状态绕过审核。审核关闭时不改写，发布即真正发布。
     from app.crud import siteconfig as crudSiteConfigLocal
     site_cfg = await crudSiteConfigLocal.get_site_config(db)
     review_enabled = getattr(site_cfg, 'article_review_enabled', 1) if site_cfg else 1
     if review_enabled == 1 and user_role == 'Author' and article.status != 'draft':
-        article.status = 'draft'
+        article.status = 'pending'
 
     # 处理标签
     tag_names = article.tags.split(",") if article.tags else None
@@ -1169,8 +1173,10 @@ async def create_article_public(
             exclude_user_id=user_id
         )
 
-    # 发送文章审核通知邮件（当Contributor创建草稿时）
-    if user_role == 'Contributor' and db_article.status == 'draft':
+    # 发送文章审核通知邮件（Contributor 草稿 / Author 提交的待审核发布）
+    if db_article.status in ('draft', 'pending') and (
+        user_role == 'Contributor' or db_article.status == 'pending'
+    ):
         try:
             from app.services.email_service import send_article_review_notification, EmailConfig
             from app.crud.siteconfig import get_site_config
@@ -1258,8 +1264,9 @@ async def update_article_public(
     if old_article.author != user_id:
         raise HTTPException(status_code=403, detail="只能编辑自己的文章")
 
-    # 站点文章审核开启时，作者（Author/Contributor）仅当「正文内容真正被修改」才强制回到草稿
-    # 重新进入审核；只改分类/标签/SEO 等非正文字段时保持文章当前状态，不触发重审。
+    # 站点文章审核开启时，作者（Author/Contributor）仅当「正文内容真正被修改」才重新进入审核：
+    # 已发布文章转 pending 等待放行；草稿保持草稿（真草稿），待审核中的保持待审核。
+    # 只改分类/标签/SEO 等非正文字段时保持文章当前状态，不触发重审。
     # Admin 走 /admin/articles/update 管理通道，不经过此处，不受此约束。
     from app.crud import siteconfig as crudSiteConfigReview
     from app.crud import users as crudUsersReview
@@ -1276,8 +1283,8 @@ async def update_article_public(
                 text = re.sub(r'&nbsp;|&#160;|&#xa0;', '', text, flags=re.I)
                 return re.sub(r'\s+', '', text).strip()
 
-            if _normalize(article.content) != _normalize(old_article.content):
-                article.status = 'draft'
+            if _normalize(article.content) != _normalize(old_article.content) and article.status == 'published':
+                article.status = 'pending'
 
     # 校验后直接委托 internal 的更新处理器（tags/slug/co_authors/pub_time 处理一致，零重复）
     from app.internal.articles import update_article as admin_update_article
@@ -1313,8 +1320,8 @@ async def update_article_status_public(
         raise HTTPException(status_code=404, detail="Article not found")
     if old_article.author != user_id:
         raise HTTPException(status_code=403, detail="只能操作自己的文章")
-    # 站点文章审核开启时，作者不得自行发布（列表页的「发布」按钮走本接口）；
-    # 取消发布（published→draft）不受限
+    # 站点文章审核开启时，作者不得自行 published（列表页「发布」按钮提交 pending）；
+    # 提交审核（draft→pending）与撤回（pending/published→draft）不受限
     if status_data.status == 'published' and old_article.status != 'published':
         from app.crud import siteconfig as crudSiteConfigStatus
         from app.crud import users as crudUsersStatus

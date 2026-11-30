@@ -5,6 +5,7 @@ import app.models.data.tags as models_tags
 import app.models.data.users as models_users
 import app.models.data.category as models_category
 import app.models.data.series as models_series
+from app.models.data.user_blog import UserCategory as models_user_category
 import app.models.schemas.articles as schemas
 import app.models.schemas.tags as schemas_tags
 import app.models.schemas.users as schemas_users
@@ -14,6 +15,10 @@ from sqlalchemy import and_, select, update, insert, func, or_, cast, Date
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Literal
 from datetime import datetime, timedelta
+
+
+# 文章状态白名单（与 schemas.ArticleStatus 保持一致；pending = 待审核发布）
+ARTICLE_STATUSES = ['draft', 'pending', 'published', 'scheduled', 'deleted']
 
 
 # 获取不同状态文章列表总数
@@ -34,7 +39,7 @@ async def get_articles_count(db: AsyncSession, reqdata: schemas.BlogArticleListR
     # 只有当reqdata不为None时才处理过滤条件
     if reqdata:
         if reqdata.status and reqdata.status != '':
-            if reqdata.status not in ['draft', 'published', 'scheduled', 'deleted']:
+            if reqdata.status not in ARTICLE_STATUSES:
                 raise ValueError('Invalid status')
             query = query.where(models.BlogArticle.status == reqdata.status)
         if reqdata.authors and len(reqdata.authors) > 0:
@@ -83,14 +88,30 @@ async def get_articles_count(db: AsyncSession, reqdata: schemas.BlogArticleListR
 # 查询所有文章
 async def get_articles(db: AsyncSession, skip: int = 0, limit: int = 100, reqdata: schemas.BlogArticleListRequest = None):
     # 选择文章表的所有字段和用户表的特定字段
-    query = select(models.BlogArticle, models_users.User.full_name, models_users.User.username, models_users.User.profile_image)
+    # 平台分类 / 个人 blog 分类名称：列表页展示用，左连接避免未分类文章被过滤掉
+    query = select(
+        models.BlogArticle,
+        models_users.User.full_name,
+        models_users.User.username,
+        models_users.User.profile_image,
+        models_category.BlogCategory.name.label('category_name'),
+        models_user_category.name.label('blog_category_name')
+    )
     query = query.join(models_users.User, models.BlogArticle.author == models_users.User.id)
+    query = query.outerjoin(
+        models_category.BlogCategory,
+        models.BlogArticle.category_id == models_category.BlogCategory.id
+    )
+    query = query.outerjoin(
+        models_user_category,
+        models.BlogArticle.blog_category_id == models_user_category.id
+    )
     query = query.offset(skip).limit(limit).order_by(models.BlogArticle.id.desc())
     
     # 只有当reqdata不为None时才处理过滤条件
     if reqdata:
         if reqdata.status and reqdata.status != '':
-            if reqdata.status not in ['draft', 'published', 'scheduled', 'deleted']:
+            if reqdata.status not in ARTICLE_STATUSES:
                 raise ValueError('Invalid status')
             query = query.where(models.BlogArticle.status == reqdata.status)
         if reqdata.authors and len(reqdata.authors) > 0:
@@ -136,13 +157,16 @@ async def get_articles(db: AsyncSession, skip: int = 0, limit: int = 100, reqdat
     result = await db.execute(query)
     articles_with_user_info = []
     for row in result.all():
-        article, full_name, username, profile_image = row
+        article, full_name, username, profile_image, category_name, blog_category_name = row
         # 将文章对象转换为字典
         article_dict = schemas.BlogArticle.model_validate(article).model_dump()
         # 添加用户信息
         article_dict['author_full_name'] = full_name
         article_dict['author_username'] = username
         article_dict['author_profile_image'] = profile_image
+        # 添加分类名称（未分类显示空串，由前端占位）
+        article_dict['category_name'] = category_name or ''
+        article_dict['blog_category_name'] = blog_category_name or ''
         articles_with_user_info.append(article_dict)
     
     return articles_with_user_info
@@ -417,6 +441,18 @@ async def delete_article(db: AsyncSession, article_id: int):
         await db.commit()
         return article_to_delete
     return None
+
+
+# 批量永久删除所有软删除文章（Admin「已删除」tab 的清空操作）
+async def delete_all_deleted_articles(db: AsyncSession) -> int:
+    result = await db.execute(
+        select(models.BlogArticle).where(models.BlogArticle.status == 'deleted')
+    )
+    articles = result.scalars().all()
+    for article in articles:
+        await db.delete(article)
+    await db.commit()
+    return len(articles)
 
 
 # 查询文章
@@ -1330,9 +1366,19 @@ async def get_articles_by_author(
             models.BlogArticle.blog_sort,
             func.char_length(models.BlogArticle.content).label('content_len'),
             func.substring(models.BlogArticle.content, 1, 800).label('content_preview'),
-            stat_subq.c.views.label('reads')
+            stat_subq.c.views.label('reads'),
+            models_category.BlogCategory.name.label('category_name'),
+            models_user_category.name.label('blog_category_name')
         )
         .join(stat_subq, models.BlogArticle.id == stat_subq.c.article_id, isouter=True)
+        .outerjoin(
+            models_category.BlogCategory,
+            models.BlogArticle.category_id == models_category.BlogCategory.id
+        )
+        .outerjoin(
+            models_user_category,
+            models.BlogArticle.blog_category_id == models_user_category.id
+        )
         .where(models.BlogArticle.author == author_id)
         # 个人 blog 排序：置顶优先 → blog_sort 权重 → 发布时间倒序
         # （无置顶且 blog_sort 全 0 时自然退化为发布时间倒序）
@@ -1375,7 +1421,9 @@ async def get_articles_by_author(
             'blog_sort': row.blog_sort or 0,
             'content_len': row.content_len or 0,
             'content_preview': row.content_preview or '',
-            'reads': row.reads or 0
+            'reads': row.reads or 0,
+            'category_name': row.category_name or '',
+            'blog_category_name': row.blog_category_name or ''
         })
     return articles
 

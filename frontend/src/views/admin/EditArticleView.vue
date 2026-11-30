@@ -414,19 +414,24 @@
             </template>
           </el-form-item>
           <el-form-item :label="$t('admin.article.publishform.status')" class="form-label">
-            <!-- 作者通道且站点审核开启：显示文章真实状态（发布由审核者放行，此处不可自行改状态）；
-                 仅当正文被修改时提交才会重新进入审核流程 -->
+            <!-- 作者通道且站点审核开启：草稿 / 发布可选，选「发布」提交后落为待审核发布；
+                 待审核中的状态只做只读展示，不能自行选回已发布 -->
             <template v-if="isReviewBoundAuthor && reviewEnabled">
-              <el-radio-group :model-value="publishForm.status" disabled>
+              <el-radio-group v-model="publishForm.status">
                 <el-radio label="draft" value="draft">{{
                   $t('admin.article.publishform.status_draft')
                 }}</el-radio>
                 <el-radio label="published" value="published">{{
                   $t('admin.article.publishform.status_published')
                 }}</el-radio>
-                <el-radio label="scheduled" value="scheduled">{{
-                  $t('admin.article.publishform.status_scheduled')
-                }}</el-radio>
+                <el-radio
+                  v-if="publishForm.status === 'pending' || publishForm.status === 'scheduled'"
+                  :label="publishForm.status"
+                  :value="publishForm.status"
+                  disabled
+                >
+                  {{ $t(`admin.article.publishform.status_${publishForm.status}`) }}
+                </el-radio>
               </el-radio-group>
               <div style="color: #909399; font-size: 12px; margin-top: 4px;">
                 {{ $t('article_editor.review_pending_hint') }}
@@ -741,6 +746,8 @@ const searchAuthorInput = ref('')
 const seriesList = ref<any[]>([])
 const authorInfo = ref<any>({})
 const originalAuthorId = ref<string>('')
+// 文章加载时的原始状态：用于判断「草稿主动选发布」是否需要转待审核
+const originalArticleStatus = ref<string>('')
 const showSearchAuthorLoading = ref(false)
 const tempCoAuthors = ref<string[]>([])
 const coAuthorsList = ref<any[]>([])
@@ -1201,12 +1208,19 @@ const handlePublishArticle = async () => {
             type: 'warning'
           }
         )
-        // 确认：正文改动需重新审核，状态转为草稿
-        submitStatus = 'draft'
+        // 确认：正文改动需重新审核，状态转为待审核发布
+        submitStatus = 'pending'
       } catch {
         // 取消：不提交，保留在编辑页
         return
       }
+    } else if (
+      needReviewFlow &&
+      submitStatus === 'published' &&
+      originalArticleStatus.value !== 'published'
+    ) {
+      // 草稿 / 待审核中的文章主动选「发布」→ 提交为待审核发布，由 Admin/Editor 放行
+      submitStatus = 'pending'
     }
 
     if (articleTitle.value.trim() !== 'Untitled' && publishForm.slug === 'Untitled') {
@@ -1233,7 +1247,7 @@ const handlePublishArticle = async () => {
         : {}),
       co_authors: publishForm.coAuthors ? publishForm.coAuthors.join(',') : null,
       tags: publishForm.tags ? publishForm.tags.join(',') : null,
-      // 审核流程下仅正文变更才转草稿；否则保持文章当前状态
+      // 审核流程下：正文变更或草稿主动选发布 → pending；否则保持文章当前状态
       status: submitStatus,
       pub_time: publishForm.publishDate ? publishForm.publishDate.getTime() : null,
       og_image: publishForm.customOGImage,
@@ -1317,6 +1331,7 @@ const loadArticleDetail = async (id: string) => {
         : []
       publishForm.tags = res.data.tags ? commaSeparatedStringToArray(res.data.tags) : []
       publishForm.status = res.data.status
+      originalArticleStatus.value = res.data.status
       publishForm.publishDate = res.data.pub_time ? new Date(res.data.pub_time) : new Date()
       publishForm.customOGImage = res.data.og_image
       publishForm.disableComments = res.data.disable_comments

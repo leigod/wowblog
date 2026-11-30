@@ -8,7 +8,7 @@ export interface ArticleSearchParams {
   authors?: string | number[] | null
   tags?: string | number[] | null
   time?: ArticleTimeSearchParams | null
-  status?: 'draft' | 'published' | 'scheduled' | 'deleted' | null
+  status?: 'draft' | 'pending' | 'published' | 'scheduled' | 'deleted' | null
 }
 
 /**

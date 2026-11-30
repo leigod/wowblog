@@ -1,5 +1,8 @@
 import { request } from '../http'
 
+/** 文章状态：pending = 待审核发布（作者提交发布后等待审核放行） */
+export type ArticleStatus = 'draft' | 'pending' | 'published' | 'scheduled' | 'deleted'
+
 /**
  * 文章查询筛选条件接口定义
  */
@@ -8,7 +11,7 @@ export interface ArticleSearchParams {
   authors?: string | number[] | null
   tags?: string | number[] | null
   time?: ArticleTimeSearchParams | null
-  status?: 'draft' | 'published' | 'scheduled' | 'deleted' | null
+  status?: ArticleStatus | null
 }
 
 /**
@@ -114,7 +117,7 @@ export const deleteMyArticle = (id: string) => {
 /**
  * 更新自己文章的状态（发布/取消发布，前台通道，作者本人校验）
  */
-export const updateMyArticleStatus = (id: string, status: 'draft' | 'published' | 'scheduled' | 'deleted') => {
+export const updateMyArticleStatus = (id: string, status: ArticleStatus) => {
   return request({
     url: `/blog/articles/update_status/${id}`,
     method: 'POST',
@@ -208,6 +211,16 @@ export const deleteArticle = (id: string) => {
 }
 
 /**
+ * 批量永久删除所有已删除文章（Admin「已删除」tab 的「清空」）
+ */
+export const emptyDeletedArticles = () => {
+  return request({
+    url: '/admin/articles/delete/deleted',
+    method: 'DELETE'
+  })
+}
+
+/**
  * 更新文章状态
  * @param id 文章ID
  * @param status 新状态
@@ -224,7 +237,7 @@ export const updateArticleSort = (id: string | number, sort: number) => {
   })
 }
 
-export const updateArticleStatus = (id: string, status: 'draft' | 'published' | 'scheduled' | 'deleted') => {
+export const updateArticleStatus = (id: string, status: ArticleStatus) => {
   return request({
     url: `/admin/articles/update/status/${id}`,
     method: 'POST',

@@ -7,6 +7,10 @@ from app.models.schemas.tags import BlogTag
 from app.models.schemas.series import BlogSeries
 
 
+# 文章状态统一枚举。pending = 待审核发布（作者提交发布、等待 Admin/Editor 放行）。
+ArticleStatus = Literal['draft', 'pending', 'published', 'scheduled', 'deleted']
+
+
 class BlogArticleBase(BaseModel):
     title: str
     subtitle: str | None = None
@@ -25,7 +29,7 @@ class BlogArticleBase(BaseModel):
     blog_top: int | None = 0
     blog_sort: int | None = 0
     tags: str | None = None
-    status: Literal['draft', 'published', 'scheduled', 'deleted'] = 'draft'
+    status: ArticleStatus = 'draft'
     pub_time: int | None = int(time.time())
     slug: str
     seo_title: str | None = None
@@ -64,7 +68,7 @@ class BlogArticleUpdateSort(BaseModel):
 
 
 class BlogArticleUpdateStatus(BaseModel):
-    status: Literal['draft', 'published', 'scheduled', 'deleted'] = 'draft'
+    status: ArticleStatus = 'draft'
 
 
 class BlogArticleUpdatePin(BaseModel):
@@ -89,7 +93,7 @@ class BlogArticleListRequest(BaseModel):
     tags: str | List[int] | None = None
     authors: str | List[int] | None = None
     time: ArticleTimeSearch | None = None
-    status: Literal['draft', 'published', 'scheduled', 'deleted'] | None = None
+    status: ArticleStatus | None = None
 
 
 class HomeArticleListRequest(BaseModel):

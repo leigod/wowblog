@@ -6,6 +6,7 @@ export default {
     tab: {
       all: 'All',
       published: 'Published',
+      pending: 'Pending review',
       draft: 'Draft',
       scheduled: 'Scheduled',
       deleted: 'Deleted'
@@ -14,6 +15,7 @@ export default {
     author_search_placeholder: 'Search authors',
     tag_search_placeholder: 'Search tags',
     filter: 'Filter',
+    clear_deleted: 'Empty',
     filter_articles: 'Filter Articles',
     authors: 'Authors',
     tags: 'Tags',
@@ -31,6 +33,7 @@ export default {
     table: {
       head: {
         title: 'Title',
+        category: 'Platform category',
         slug: 'Slug',
         top: 'Top',
         featured: 'Featured',
@@ -40,6 +43,8 @@ export default {
       menu: {
         pin_to_blog: 'Pin to blog',
         unpin: 'Unpin',
+        approve: 'Approve',
+        reject: 'Reject to draft',
         delete: 'Delete',
         recommend_to_home: 'Recommend to home',
         un_recommend: 'Un-recommend',
@@ -60,6 +65,10 @@ export default {
       published: {
         title: 'No published articles found',
         description: 'Publish your first article to get started.'
+      },
+      pending: {
+        title: 'No articles pending review',
+        description: 'Articles submitted for publication by authors will appear here.'
       },
       draft: {
         title: 'No draft articles found',
@@ -94,6 +103,7 @@ export default {
     series: 'Series',
     status: 'Publish Status',
     status_published: 'Published',
+    status_pending: 'Pending review',
     status_draft: 'Draft',
     status_scheduled: 'Scheduled',
     publish_time: 'Publish Time',
@@ -155,6 +165,30 @@ export default {
       cancel: 'Cancel',
       success: 'Article permanently deleted.',
       error: 'Failed to permanently delete article.'
+    },
+    review_approve: {
+      title: 'Approve article',
+      description: 'Approve this article? It will be published immediately.',
+      confirm: 'Approve & publish',
+      cancel: 'Cancel',
+      success: 'Article approved and published.',
+      error: 'Failed to approve article.'
+    },
+    review_reject: {
+      title: 'Reject article',
+      description: 'Reject this article? It will return to the author as a draft.',
+      confirm: 'Reject',
+      cancel: 'Cancel',
+      success: 'Article rejected and returned to drafts.',
+      error: 'Failed to reject article.'
+    },
+    batch_permanent_delete: {
+      title: 'Empty Deleted Articles',
+      description: 'All deleted articles will be permanently removed. This cannot be undone. Continue?',
+      confirm: 'Empty Permanently',
+      cancel: 'Cancel',
+      success: 'All deleted articles have been permanently removed.',
+      error: 'Failed to empty deleted articles.'
     },
     cancel: {
       title: 'Cancel Scheduled Publishing',

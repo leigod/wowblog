@@ -6,6 +6,7 @@ export default {
     tab: {
       all: '所有',
       published: '已发布',
+      pending: '待审核发布',
       draft: '草稿',
       scheduled: '定时发布',
       deleted: '已删除'
@@ -14,6 +15,7 @@ export default {
     author_search_placeholder: '搜索作者',
     tag_search_placeholder: '搜索标签',
     filter: '筛选',
+    clear_deleted: '清空',
     filter_articles: '筛选文章',
     authors: '作者',
     tags: '标签',
@@ -31,6 +33,7 @@ export default {
     table: {
       head: {
         title: '文章标题',
+        category: '平台分类',
         slug: 'Slug',
         top: '置顶',
         featured: '加精',
@@ -40,6 +43,8 @@ export default {
       menu: {
         pin_to_blog: '置顶',
         unpin: '取消置顶',
+        approve: '审核通过',
+        reject: '驳回为草稿',
         delete: '删除',
         recommend_to_home: '推荐到首页',
         un_recommend: '取消推荐',
@@ -60,6 +65,10 @@ export default {
       published: {
         title: '没有发布的文章',
         description: '发布您的第一篇文章以开始您的写作之旅。'
+      },
+      pending: {
+        title: '没有待审核发布的文章',
+        description: '作者提交的发布申请会显示在这里，审核通过后对外可见。'
       },
       draft: {
         title: '没有草稿文章',
@@ -94,6 +103,7 @@ export default {
     series: '所属系列',
     status: '发布状态',
     status_published: '已发布',
+    status_pending: '待审核发布',
     status_draft: '草稿',
     status_scheduled: '定时发布',
     publish_time: '发布时间',
@@ -154,6 +164,30 @@ export default {
       cancel: '取消',
       success: '文章已永久删除。',
       error: '永久删除文章失败。'
+    },
+    review_approve: {
+      title: '审核通过',
+      description: '确认放行这篇文章吗？文章将立即对外发布。',
+      confirm: '通过并发布',
+      cancel: '取消',
+      success: '文章已审核通过并发布。',
+      error: '审核通过失败。'
+    },
+    review_reject: {
+      title: '驳回文章',
+      description: '确认驳回这篇文章吗？文章将返回作者草稿箱。',
+      confirm: '驳回',
+      cancel: '取消',
+      success: '文章已驳回为草稿。',
+      error: '驳回文章失败。'
+    },
+    batch_permanent_delete: {
+      title: '清空已删除文章',
+      description: '将永久删除所有已删除的文章，数据无法恢复。确认继续吗？',
+      confirm: '永久清空',
+      cancel: '取消',
+      success: '已清空全部已删除文章。',
+      error: '清空已删除文章失败。'
     },
     cancel: {
       title: '取消定时发布',

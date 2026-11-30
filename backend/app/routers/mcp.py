@@ -111,7 +111,10 @@ async def mcp_publish_article(
 
     resp = await create_article_public(article=article_schema, user_id=principal.user.id, db=db)
     result = _article_brief(resp.data)
-    result['forced_draft'] = forced_draft or getattr(resp.data, 'status', None) == 'draft' and data.status == 'published'
+    # 审核开启时发布请求会落为 pending，同样属于「未真正发布」
+    result['forced_draft'] = forced_draft or (
+        data.status == 'published' and getattr(resp.data, 'status', None) in ('draft', 'pending')
+    )
     api_logger.info(f'MCP 创建文章 id={result["id"]} token_id={principal.token_id} forced_draft={result["forced_draft"]}')
     return success(data=result)
 

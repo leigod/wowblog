@@ -29,7 +29,7 @@ class SiteConfig(BaseModel):
     register_role: Literal['User', 'Contributor', 'Author'] = "User"
 
     # 文章审核配置
-    # 审核总开关：开启时 Author 发布固定为草稿（发布状态选择隐藏），由 Admin/Editor 放行
+    # 审核总开关：开启时 Author 提交发布落为 pending（待审核发布），由 Admin/Editor 放行
     article_review_enabled: Literal[0, 1] = 1
     # 文章审核通知配置
     enable_article_review_notification: Literal[0, 1] = 0

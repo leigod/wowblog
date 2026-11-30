@@ -15,6 +15,7 @@
     <!-- Status tabs - 空 tab，只负责切换状态 -->
     <el-tabs v-model="activeStatus" class="status-tabs" @tab-click="handleStatusChange">
       <el-tab-pane :label="publishedTabLabel" name="published" />
+      <el-tab-pane :label="pendingTabLabel" name="pending" />
       <el-tab-pane :label="draftTabLabel" name="drafts" />
     </el-tabs>
 
@@ -40,6 +41,12 @@
               <el-tag :type="getStatusTagType(article.status)" size="small">
                 {{ getStatusText(article.status) }}
               </el-tag>
+              <span class="article-category">
+                {{ t('creator.articles.platform_category') }}：{{ article.category_name || t('creator.articles.no_category') }}
+              </span>
+              <span class="article-category">
+                {{ t('creator.articles.blog_category') }}：{{ article.blog_category_name || t('creator.articles.no_category') }}
+              </span>
               <span class="article-views" :title="t('creator.articles.views')">
                 <el-icon><View /></el-icon>{{ article.reads || 0 }}
               </span>
@@ -61,7 +68,11 @@
               </el-button>
               <el-button v-if="article.status === 'draft' && isAuthor" size="small" type="primary"
                 @click="handlePublishArticle(article.id)">
-                {{ t('my_articles.publish') }}
+                {{ reviewEnabled ? t('creator.articles.submit_for_review') : t('my_articles.publish') }}
+              </el-button>
+              <el-button v-if="article.status === 'pending' && isAuthor" size="small"
+                @click="handleWithdrawArticle(article.id)">
+                {{ t('creator.articles.withdraw') }}
               </el-button>
               <el-button v-if="article.status === 'published'" size="small" type="warning"
                 @click="handleUnpublishArticle(article.id)">
@@ -96,6 +107,8 @@ const appStore = useAppStore()
 
 // 用户角色（Admin 预览工作台时不显示发布按钮，与原行为一致）
 const isAuthor = computed(() => appStore.userRole === 'Author')
+// 站点审核开关：开启时「发布」实际提交为待审核发布
+const reviewEnabled = computed(() => appStore.article_review_enabled)
 
 // 状态管理
 const loading = ref(false)
@@ -106,10 +119,12 @@ const articlesList = ref<any[]>([])
 
 // 统计数据
 const totalPublished = ref(0)
+const totalPending = ref(0)
 const totalDrafts = ref(0)
 
 // Tab 标签
 const publishedTabLabel = computed(() => t('my_articles.tab.published') + ` (${totalPublished.value})`)
+const pendingTabLabel = computed(() => t('my_articles.tab.pending') + ` (${totalPending.value})`)
 const draftTabLabel = computed(() => t('my_articles.tab.draft') + ` (${totalDrafts.value})`)
 
 // 获取文章列表
@@ -126,6 +141,8 @@ const fetchArticles = async () => {
     let statusParam: string | null = null
     if (activeStatus.value === 'published') {
       statusParam = 'published'
+    } else if (activeStatus.value === 'pending') {
+      statusParam = 'pending'
     } else if (activeStatus.value === 'drafts') {
       statusParam = 'draft'
     }
@@ -152,6 +169,7 @@ const fetchArticleCount = async () => {
     const res = await getUserArticleCount(username)
     if (res.code === 1 && res.data) {
       totalPublished.value = res.data.published || 0
+      totalPending.value = res.data.pending || 0
       totalDrafts.value = res.data.draft || 0
     }
   } catch (error) {
@@ -181,6 +199,8 @@ const getStatusTagType = (status: string) => {
   switch (status) {
     case 'published':
       return 'success'
+    case 'pending':
+      return 'warning'
     case 'draft':
       return 'info'
     default:
@@ -193,6 +213,8 @@ const getStatusText = (status: string) => {
   switch (status) {
     case 'published':
       return t('my_articles.status.published')
+    case 'pending':
+      return t('my_articles.status.pending')
     case 'draft':
       return t('my_articles.status.draft')
     default:
@@ -258,9 +280,11 @@ const handleEditArticle = (id: number) => {
 
 // 发布文章
 const handlePublishArticle = async (id: number) => {
+  // 审核开启：发布按钮实际提交为「待审核发布」；关闭时才是真发布
+  const targetStatus = reviewEnabled.value ? 'pending' : 'published'
   try {
     await ElMessageBox.confirm(
-      t('my_articles.confirm_publish'),
+      t(reviewEnabled.value ? 'my_articles.confirm_publish_review' : 'my_articles.confirm_publish'),
       t('my_articles.confirm_title'),
       {
         confirmButtonText: t('my_articles.confirm_yes'),
@@ -269,9 +293,11 @@ const handlePublishArticle = async (id: number) => {
       }
     )
 
-    const res = await updateMyArticleStatus(String(id), 'published')
+    const res = await updateMyArticleStatus(String(id), targetStatus)
     if (res.code === 1) {
-      ElMessage.success(t('my_articles.publish_success'))
+      ElMessage.success(
+        reviewEnabled.value ? t('creator.articles.submitted_success') : t('my_articles.publish_success')
+      )
       fetchArticles()
       fetchArticleCount()
     } else {
@@ -279,6 +305,31 @@ const handlePublishArticle = async (id: number) => {
     }
   } catch (error) {
     // 用户取消操作
+  }
+}
+
+// 撤回待审核发布：pending → draft，作者修改后可再次提交
+const handleWithdrawArticle = async (id: number) => {
+  try {
+    await ElMessageBox.confirm(
+      t('creator.articles.confirm_withdraw'),
+      t('my_articles.confirm_title'),
+      {
+        confirmButtonText: t('my_articles.confirm_yes'),
+        cancelButtonText: t('my_articles.confirm_no'),
+        type: 'warning'
+      }
+    )
+    const res = await updateMyArticleStatus(String(id), 'draft')
+    if (res.code === 1) {
+      ElMessage.success(t('creator.articles.withdraw_success'))
+      fetchArticles()
+      fetchArticleCount()
+    } else {
+      ElMessage.error(res.msg || t('creator.articles.withdraw_failed'))
+    }
+  } catch {
+    // 用户取消
   }
 }
 
@@ -429,6 +480,10 @@ onMounted(() => {
   margin-bottom: 12px;
   color: var(--el-text-color-secondary);
   font-size: 14px;
+}
+
+.article-category {
+  color: var(--el-text-color-secondary);
 }
 
 .article-views {
