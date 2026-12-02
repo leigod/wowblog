@@ -869,6 +869,13 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 
+/* Tiptap 单元格内默认包一层 <p>，浏览器默认 p 上下 margin 会把单元格撑高 */
+:deep(.ProseMirror table td p),
+:deep(.ProseMirror table th p) {
+  margin: 0;
+  line-height: 1.6;
+}
+
 :deep(.ProseMirror table .selectedCell::after) {
   background: var(--el-fill-color, #e4e7ed);
   content: '';

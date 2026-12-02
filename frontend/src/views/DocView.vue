@@ -1635,6 +1635,14 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+/* Tiptap 生成的表格单元格内部是 <p>，正文段落的 16px 下边距会叠加到单元格上，
+   让表格看起来 padding 很大；这里只作用于表格内段落，和纯文本表格保持一致。 */
+.markdown-body :deep(td p),
+.markdown-body :deep(th p) {
+  margin: 0;
+  line-height: 1.6;
+}
+
 .markdown-body :deep(tr:nth-child(even)) {
   background: transparent;
 }
