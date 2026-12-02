@@ -55,6 +55,17 @@
 
       <div class="toolbar-divider"></div>
 
+      <button type="button" @click.stop.prevent="setLink" class="toolbar-btn"
+        :class="{ 'is-active': editor.isActive('link') }" title="插入链接">
+        <IconifyIcon icon="lucide:link" color="#606266" />
+      </button>
+      <button type="button" @click.stop.prevent="insertTable" class="toolbar-btn"
+        :class="{ 'is-active': editor.isActive('table') }" title="插入表格">
+        <IconifyIcon icon="lucide:table-2" color="#606266" />
+      </button>
+
+      <div class="toolbar-divider"></div>
+
       <button type="button" @click.stop.prevent="insertImage" class="toolbar-btn" title="从URL插入图片">
         <IconifyIcon icon="lucide:image" color="#606266" />
       </button>
@@ -82,8 +93,27 @@
 
     <!-- 提示 -->
     <div class="editor-hint">
-      支持 Markdown 快捷键：# 标题、**粗体**、*斜体*、`代码`、> 引用、- 列表等
+      支持 Markdown 语法：# 标题、**粗体**、*斜体*、`代码`、> 引用、- 列表、[文字](链接)、| 表格 |（可粘贴 Markdown 表格）
     </div>
+
+    <!-- 链接对话框 -->
+    <el-dialog v-model="dialogLinkVisible" title="插入链接" width="500">
+      <el-form :model="linkForm" label-width="90px">
+        <el-form-item label="显示文字">
+          <el-input v-model="linkForm.text" placeholder="留空则使用选中的文字" />
+        </el-form-item>
+        <el-form-item label="链接地址">
+          <el-input v-model="linkForm.url" placeholder="https://example.com" />
+        </el-form-item>
+        <el-form-item label="新窗口打开">
+          <el-switch v-model="linkForm.newWindow" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogLinkVisible = false">取消</el-button>
+        <el-button type="primary" @click="onSubmitLink">确认</el-button>
+      </template>
+    </el-dialog>
 
     <!-- URL插入图片对话框 -->
     <el-dialog v-model="dialogInsertImageVisible" title="从URL插入图片" width="500">
@@ -123,17 +153,68 @@ import { ref, reactive, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
+import { Extension, InputRule } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
+import Table from '@tiptap/extension-table'
+import TableRow from '@tiptap/extension-table-row'
+import TableHeader from '@tiptap/extension-table-header'
+import TableCell from '@tiptap/extension-table-cell'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { all, createLowlight } from 'lowlight'
+import MarkdownIt from 'markdown-it'
 import IconifyIcon from '@/components/IconIfy.vue'
 import { uploadFile } from '@/api/services/common'
 
 // 创建 lowlight 实例
 const lowlight = createLowlight(all)
+
+// 用于把粘贴的 Markdown 表格/链接转为 HTML
+const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+
+/**
+ * Tiptap 自带的 Link 扩展只支持裸 URL 自动识别（linkifyjs），
+ * 不认 [文字](url) 这种 Markdown 语法。这里补一条输入规则：
+ * 输入完整 [文字](url) 后自动转成真正的链接 mark。
+ */
+const MarkdownLink = Extension.create({
+  name: 'markdownLink',
+  addInputRules() {
+    const linkType = this.editor.schema.marks.link
+    if (!linkType) return []
+    return [
+      new InputRule({
+        find: /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/,
+        handler: ({ state, range, match }) => {
+          const { tr } = state
+          const text = match[1]
+          const href = match[2]
+          const node = state.schema.text(text, [linkType.create({ href })])
+          tr.replaceWith(range.from, range.to, node)
+        }
+      })
+    ]
+  }
+})
+
+/**
+ * 判断粘贴的纯文本是否为 Markdown 表格：
+ * 至少两行，且存在由 | 与 - 组成的分隔行（如 |---|---|）
+ */
+const isMarkdownTable = (text: string): boolean => {
+  const lines = text.trim().split(/\r?\n/)
+  if (lines.length < 2) return false
+  return lines.some((line) => /^\s*\|?[\s|:-]*-[\s|:-]*\|?\s*$/.test(line) && line.includes('|'))
+    && lines.some((line) => line.includes('|') && !/^\s*\|?[\s|:-]*-[\s|:-]*\|?\s*$/.test(line))
+}
+
+/**
+ * 判断粘贴的纯文本是否为 Markdown 链接（[文字](url)）
+ */
+const isMarkdownLink = (text: string): boolean =>
+  /\[[^\]]+\]\(https?:\/\/[^\s)]+\)/.test(text)
 
 interface Props {
   modelValue: string
@@ -157,6 +238,14 @@ const insertImageForm = reactive({
   url: ''
 })
 
+// 链接对话框状态
+const dialogLinkVisible = ref(false)
+const linkForm = reactive({
+  text: '',
+  url: '',
+  newWindow: false
+})
+
 const editor = useEditor({
   content: props.modelValue || '',
   extensions: [
@@ -174,10 +263,35 @@ const editor = useEditor({
       emptyEditorClass: 'is-editor-empty'
     }),
     Link.configure({
-      openOnClick: false
+      openOnClick: false,
+      autolink: true,
+      linkOnPaste: true
     }),
-    Image
+    MarkdownLink,
+    Image,
+    Table.configure({
+      resizable: true,
+      lastColumnResizable: true
+    }),
+    TableRow,
+    TableHeader,
+    TableCell
   ],
+  editorProps: {
+    handlePaste: (view, event) => {
+      const text = event.clipboardData?.getData('text/plain') || ''
+      if (!isMarkdownTable(text) && !isMarkdownLink(text)) return false
+
+      const html = md.render(text)
+      // 延后一拍插入，避免在 paste 事件处理中改动视图状态
+      setTimeout(() => {
+        if (editor.value) {
+          editor.value.chain().focus().insertContent(html).run()
+        }
+      }, 0)
+      return true
+    }
+  },
   onUpdate: ({ editor }) => {
     try {
       const html = editor.getHTML()
@@ -249,6 +363,46 @@ const safeCommand = (command: string, ...args: any[]) => {
     console.error(`Command error (${command}):`, e)
     return false
   }
+}
+
+// 插入链接：优先用选中的文字，否则用弹窗输入的显示文字
+const setLink = () => {
+  if (!editor.value) return
+  linkForm.text = editor.value.state.doc.textBetween(
+    editor.value.state.selection.from,
+    editor.value.state.selection.to,
+    ' '
+  )
+  linkForm.url = editor.value.getAttributes('link').href || ''
+  linkForm.newWindow = editor.value.getAttributes('link').target === '_blank'
+  dialogLinkVisible.value = true
+}
+
+const onSubmitLink = () => {
+  if (!editor.value) return
+  dialogLinkVisible.value = false
+
+  const url = linkForm.url.trim()
+  if (!url) {
+    ElMessage.warning('请输入链接地址')
+    return
+  }
+
+  const attrs = { href: url, target: linkForm.newWindow ? '_blank' : null }
+  const text = linkForm.text.trim()
+  const chain = editor.value.chain().focus().extendMarkRange('link')
+
+  if (text) {
+    chain.insertContent({ type: 'text', text, marks: [{ type: 'link', attrs }] }).run()
+  } else {
+    chain.setLink(attrs).run()
+  }
+}
+
+// 插入 3×3 表格（带表头）
+const insertTable = () => {
+  if (!editor.value) return
+  editor.value.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
 }
 
 // 从URL插入图片
@@ -397,9 +551,17 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--el-border-color, #dcdfe6);
 }
 
-/* Tipt 编辑器内容样式 */
+/* Tiptap 编辑器内容样式 */
 :deep(.ProseMirror) {
   outline: none;
+}
+
+/* refine.css 全局 html.wy-refine :focus-visible (0,2,1) 会给 contenteditable
+   加品牌色 outline，且 Chrome 对 contenteditable 始终匹配 :focus-visible。
+   这里用 :focus-visible 提权显式摘除；焦点反馈由编辑器容器边框承担。 */
+:deep(.tiptap.ProseMirror:focus-visible) {
+  outline: none;
+  outline-offset: 0;
 }
 
 :deep(.ProseMirror p.is-editor-empty:first-child::before) {
@@ -553,5 +715,65 @@ onBeforeUnmount(() => {
 
 :deep(.ProseMirror img.ProseMirror-selectednode) {
   outline: 3px solid var(--el-color-primary, #409eff);
+}
+
+/* 链接样式 */
+:deep(.ProseMirror a) {
+  color: var(--el-color-primary, #409eff);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* 表格样式 */
+:deep(.ProseMirror .tableWrapper) {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+:deep(.ProseMirror table) {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+}
+
+:deep(.ProseMirror table td,
+  .ProseMirror table th) {
+  border: 1px solid var(--el-border-color, #dcdfe6);
+  box-sizing: border-box;
+  min-width: 1em;
+  padding: 6px 8px;
+  position: relative;
+  vertical-align: top;
+}
+
+:deep(.ProseMirror table th) {
+  background-color: var(--el-fill-color-light, #f5f7fa);
+  font-weight: bold;
+  text-align: left;
+}
+
+:deep(.ProseMirror table .selectedCell::after) {
+  background: var(--el-fill-color, #e4e7ed);
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+:deep(.ProseMirror table .column-resize-handle) {
+  background-color: var(--el-color-primary, #409eff);
+  bottom: -2px;
+  pointer-events: none;
+  position: absolute;
+  right: -2px;
+  top: 0;
+  width: 4px;
+}
+
+:deep(.ProseMirror.resize-cursor) {
+  cursor: ew-resize;
+  cursor: col-resize;
 }
 </style>
