@@ -10,6 +10,7 @@
 不含任何令牌管理工具——本地 Agent 无法用令牌创建/吊销令牌。
 """
 import sys
+from datetime import datetime
 
 from mcp.server.fastmcp import FastMCP
 
@@ -201,17 +202,29 @@ def review_article(article_id: int, action: str, note: str = '') -> str:
 
 
 @mcp.tool()
+def _format_createtime(value) -> str:
+    """Unix 秒 → 可读时间；异常值原样返回。"""
+    if value in (None, ''):
+        return '-'
+    try:
+        return datetime.fromtimestamp(int(value)).strftime('%Y-%m-%d %H:%M')
+    except (TypeError, ValueError, OSError):
+        return str(value)
+
+
 def list_docbooks(keyword: str = '', limit: int = 100) -> str:
-    """列出当前 Admin 令牌主人创建的文档书（需 docbook:write）。"""
+    """列出平台上全部文档书，含创建时间与创建人（需 docbook:write，仅 Admin）。"""
     try:
         data = _client().list_docbooks(keyword, limit)
     except (WowBlogError, ValueError) as exc:
         return f'查询失败: {exc}'
     items = data.get('docbooks') or []
-    lines = [f'文档书（{len(items)} 本）:']
+    lines = [f'文档书（{len(items)} 本，共 {data.get("total", len(items))} 本）:']
     lines += [
-        f"  id={d['id']} {d['name']} (slug={d.get('slug')}, 公开={d.get('is_public')}, "
-        f"文档数={d.get('doc_count')})"
+        f"  id={d['id']} {d['name']} (slug={d.get('slug')}, "
+        f"创建人={d.get('author_name') or ('id=' + str(d.get('author_id')) if d.get('author_id') else '-')}, "
+        f"创建时间={_format_createtime(d.get('createtime'))}, "
+        f"公开={d.get('is_public')}, 文档数={d.get('doc_count')})"
         for d in items
     ] or ['  （无）']
     return '\n'.join(lines)

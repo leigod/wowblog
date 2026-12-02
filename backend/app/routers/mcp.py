@@ -334,10 +334,21 @@ async def mcp_list_docbooks(
     items, total = await DocBookService.get_docbook_list(
         db, 0, min(max(limit, 1), 100), keyword
     )
-    return success(data={
-        'docbooks': [_docbook_brief(i) for i in items],
-        'total': total,
-    })
+    # DocBookService 不填 author_name，这里按作者 ID 批量补齐，便于 Agent 展示创建人
+    author_ids = {getattr(i, 'author_id', None) for i in items}
+    author_ids.discard(None)
+    author_names: dict[int, str] = {}
+    if author_ids:
+        from app.models.data.users import User
+        rows = await db.execute(select(User).where(User.id.in_(author_ids)))
+        author_names = {u.id: u.username for u in rows.scalars()}
+    docbooks = []
+    for item in items:
+        brief = _docbook_brief(item)
+        if brief.get('author_id') in author_names:
+            brief['author_name'] = author_names[brief['author_id']]
+        docbooks.append(brief)
+    return success(data={'docbooks': docbooks, 'total': total})
 
 
 @router.post('/mcp/docbooks', response_model=ApiResponse[dict])
