@@ -303,6 +303,9 @@ async def mcp_list_series(
 
 # ---------------------------------------------------------------------------
 # 文档书 / 文档（仅 Admin 令牌）
+#
+# 文档书是平台级资源，不属于个人：任何 Admin 都能维护全部文档书/文档。
+# 创建时 author_id 记为当前令牌主人（即操作人）；更新不改作者字段。
 # ---------------------------------------------------------------------------
 
 def _docbook_brief(docbook) -> dict:
@@ -324,15 +327,17 @@ async def mcp_list_docbooks(
     keyword: str = '',
     limit: int = 100,
 ):
-    """列出令牌主人创建的文档书。"""
+    """列出平台上全部文档书（文档书是平台资源，Admin 均可维护）。"""
     _require_admin(principal)
     from app.services.docbook_service import DocBookService
 
-    items, _ = await DocBookService.get_docbook_list(
+    items, total = await DocBookService.get_docbook_list(
         db, 0, min(max(limit, 1), 100), keyword
     )
-    mine = [i for i in items if getattr(i, 'author_id', None) == principal.user.id]
-    return success(data={'docbooks': [_docbook_brief(i) for i in mine]})
+    return success(data={
+        'docbooks': [_docbook_brief(i) for i in items],
+        'total': total,
+    })
 
 
 @router.post('/mcp/docbooks', response_model=ApiResponse[dict])
@@ -341,7 +346,7 @@ async def mcp_publish_docbook(
     principal: Annotated[TokenPrincipal, Depends(require_scope('docbook:write'))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """创建文档书；slug 全站唯一。"""
+    """创建文档书；slug 全站唯一。作者记为当前令牌主人。"""
     _require_admin(principal)
     from app.services.docbook_service import DocBookService
 
@@ -359,15 +364,13 @@ async def mcp_update_docbook(
     principal: Annotated[TokenPrincipal, Depends(require_scope('docbook:write'))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """更新自己创建的文档书。"""
+    """更新文档书（平台资源，任意 Admin 均可）。"""
     _require_admin(principal)
     from app.services.docbook_service import DocBookService
 
     existing = await DocBookService.get_docbook_detail(docbook_id, db)
     if not existing:
         raise HTTPException(status_code=404, detail='文档书不存在')
-    if existing.author_id != principal.user.id:
-        raise HTTPException(status_code=403, detail='无权限编辑此文档书')
     if data.slug and data.slug != existing.slug:
         if not await DocBookService.validate_slug_unique(data.slug, docbook_id, db):
             raise HTTPException(status_code=400, detail='文档书 URL 标识已存在')
@@ -384,7 +387,7 @@ async def mcp_list_docs(
     keyword: str = '',
     limit: int = 100,
 ):
-    """列出指定文档书下的文档（含草稿）。"""
+    """列出指定文档书下的文档（含草稿），任意 Admin 均可。"""
     _require_admin(principal)
     from app.services.docbook_service import DocBookService
     from app.services.doc_service import DocService
@@ -392,8 +395,6 @@ async def mcp_list_docs(
     docbook = await DocBookService.get_docbook_detail(docbook_id, db)
     if not docbook:
         raise HTTPException(status_code=404, detail='文档书不存在')
-    if docbook.author_id != principal.user.id:
-        raise HTTPException(status_code=403, detail='无权限查看此文档书')
 
     docs, total = await DocService.get_doc_list(
         docbook_id, db, 0, min(max(limit, 1), 100), keyword
@@ -407,7 +408,7 @@ async def mcp_publish_doc(
     principal: Annotated[TokenPrincipal, Depends(require_scope('doc:write'))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """创建文档。status 可直接传 published（Admin 不受文章审核开关约束）。"""
+    """创建文档。status 可直接传 published；作者记为当前令牌主人。"""
     _require_admin(principal)
     from app.services.docbook_service import DocBookService
     from app.services.doc_service import DocService
@@ -415,8 +416,6 @@ async def mcp_publish_doc(
     docbook = await DocBookService.get_docbook_detail(data.docbook_id, db)
     if not docbook:
         raise HTTPException(status_code=404, detail='文档书不存在')
-    if docbook.author_id != principal.user.id:
-        raise HTTPException(status_code=403, detail='无权限在此文档书创建文档')
     if not await DocService.validate_slug_unique(data.docbook_id, data.slug, None, db):
         raise HTTPException(status_code=400, detail='URL 标识在此文档书中已存在')
 
@@ -434,17 +433,13 @@ async def mcp_update_doc(
     principal: Annotated[TokenPrincipal, Depends(require_scope('doc:write'))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """更新自己创建的文档。"""
+    """更新文档（平台资源，任意 Admin 均可）。"""
     _require_admin(principal)
-    from app.services.docbook_service import DocBookService
     from app.services.doc_service import DocService
 
     existing = await DocService.get_doc_detail(doc_id, db, increase_view=False)
     if not existing:
         raise HTTPException(status_code=404, detail='文档不存在')
-    docbook = await DocBookService.get_docbook_detail(existing.docbook_id, db)
-    if not docbook or docbook.author_id != principal.user.id:
-        raise HTTPException(status_code=403, detail='无权限编辑此文档')
     if data.slug and data.slug != existing.slug:
         if not await DocService.validate_slug_unique(existing.docbook_id, data.slug, doc_id, db):
             raise HTTPException(status_code=400, detail='URL 标识在此文档书中已存在')

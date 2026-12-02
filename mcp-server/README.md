@@ -11,6 +11,7 @@
 - 权限按 scope 收敛：令牌能做什么，由你在工作台勾选的 scope 决定。
 - 站点"文章审核"开关开启时，即使令牌有 `article:publish`，服务端仍把 Author 的发布请求转为待审核（pending）——MCP 绕不过审核。Admin 令牌走正规通道 `review_article` 放行。
 - 文档书/文档能力（`docbook:write` / `doc:write`）和文章审核（`article:review`）仅 Admin 令牌可授予，服务端还会二次校验令牌主人的角色。
+- MCP 的所有写操作（POST/PUT/PATCH/DELETE）会自动记入管理后台「操作日志」，操作人记为令牌归属用户；可在日志页按 `mcp` 筛选 action。文档书是平台资源，任意 Admin 均可维护，创建时作者记为当前令牌主人。
 
 ## 一、创建 API 令牌
 
