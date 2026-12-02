@@ -440,6 +440,41 @@
             </div>
           </el-col>
           <el-col :xs="24" :sm="24" :md="8" class="wy-index-aside">
+            <!-- 产品资讯：平台分类「产品」下最新 5 篇，样式与热点趋势一致 -->
+            <el-card shadow="never" class="wy-recommend-articles" style="margin-bottom: 30px">
+              <div class="wy-card-title wy-card-title--with-more">
+                <span>{{ $t('home.list.productnews') }}</span>
+                <el-link
+                  class="wy-card-more"
+                  type="primary"
+                  :underline="false"
+                  @click="handleProductMore"
+                >
+                  {{ $t('home.list.more') }}
+                  <el-icon><ArrowRight /></el-icon>
+                </el-link>
+              </div>
+              <div class="wy-card-body">
+                <div
+                  class="article-item"
+                  v-for="item in productArticleList"
+                  :key="item.id"
+                  @click="handleDetail(item)"
+                >
+                  <div class="item-title" :title="item.title">{{ item.title }}</div>
+                  <div class="item-info">
+                    <span class="author">{{
+                      item.author_full_name || item.author_username
+                    }}</span>
+                    <span> · </span><span>{{ item.views }} {{ $t('home.list.reads') }}</span>
+                  </div>
+                </div>
+                <div v-if="!productArticleList.length" class="wy-card-empty">
+                  {{ $t('list.view.empty') }}
+                </div>
+              </div>
+            </el-card>
+
             <el-card shadow="never" class="wy-recommend-articles" style="margin-bottom: 30px">
               <div class="wy-card-title">{{ $t('home.list.trending') }}</div>
               <div class="wy-card-body">
@@ -519,7 +554,7 @@
 </template>
 
 <script setup lang="ts">
-import { Medal } from '@element-plus/icons-vue'
+import { ArrowRight, Medal } from '@element-plus/icons-vue'
 import { ref, reactive, toRefs, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -533,6 +568,7 @@ import {
   getRecentBlog,
   getHotTagsList,
   getHotArticlesList,
+  getCategoryArticlesList,
   getEditorialArticles,
   bookmarkArticleApi,
   unbookmarkArticleApi,
@@ -540,6 +576,7 @@ import {
   batchCheckBookmarkArticleApi
 } from '@/api/services/blog'
 import type { HomeArticleSearchParams } from '@/api/services/blog'
+import { getCategoryList } from '@/api/services/categories'
 import { formatDateTime } from '@/utils/dateUtils'
 import IconifyIcon from '../components/IconIfy.vue'
 
@@ -635,6 +672,7 @@ onMounted(() => {
   loadRecentArticles()
   loadHotTags()
   loadHotArticles()
+  loadProductArticles()
 })
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -649,6 +687,14 @@ const handleLabel = (tag: any) => {
   }
 }
 const trendingArticleList = ref<any[]>([])
+const productArticleList = ref<any[]>([])
+// 平台分类「产品」：优先按分类名解析 slug，拿不到时回退到已知 slug
+const PRODUCT_CATEGORY_SLUG = 'product'
+const productCategorySlug = ref(PRODUCT_CATEGORY_SLUG)
+
+const handleProductMore = () => {
+  router.push(`/category/${productCategorySlug.value}`)
+}
 type Item = { id: number; type: string; name: string; slug: string; counts: number }
 const tagTtems = ref<Array<Item>>([])
 
@@ -955,6 +1001,28 @@ const loadHotArticles = async (limit: number = 5, days: number = 7) => {
   }
 }
 
+// 获取平台分类「产品」下最新 5 篇文章
+const loadProductArticles = async () => {
+  try {
+    const categoriesRes = await getCategoryList()
+    if (categoriesRes.code === 1) {
+      const product = (categoriesRes.data || []).find((cat: any) => cat.name === '产品')
+      if (product?.slug) productCategorySlug.value = product.slug
+    }
+  } catch (error) {
+    console.error('加载产品分类失败，使用默认 slug:', error)
+  }
+
+  try {
+    const res = await getCategoryArticlesList(productCategorySlug.value, 1, 5)
+    if (res.code === 1) {
+      productArticleList.value = res.data?.list || []
+    }
+  } catch (error) {
+    console.error('加载产品资讯失败:', error)
+  }
+}
+
 const handleCurrentChange = (val: number) => {
   currentPage.value = val
   getArticleList()
@@ -1147,6 +1215,27 @@ defineOptions({ name: 'IndexView' })
   font-weight: 800;
   color: var(--el-text-color-regular);
   margin-bottom: 1rem;
+}
+
+.wy-card-title--with-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wy-card-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.wy-card-empty {
+  padding: 8px 0;
+  font-size: 0.875rem;
+  color: var(--el-text-color-secondary);
 }
 
 .wy-card-body .last-item {

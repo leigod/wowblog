@@ -69,6 +69,8 @@ export default {
   'home.list.hot': '热点',
   'home.list.new': '最新',
   'home.list.trending': '热点趋势',
+  'home.list.productnews': '产品资讯',
+  'home.list.more': '更多',
   'home.list.lastupdated': '最近更新',
   'home.carousel.editorsPick': '编辑推荐',
   'home.carousel.uncategorized': '未分类',

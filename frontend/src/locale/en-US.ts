@@ -71,6 +71,8 @@ export default {
   'home.list.hot': 'Hot',
   'home.list.new': 'New',
   'home.list.trending': 'Trending Articles',
+  'home.list.productnews': 'Product News',
+  'home.list.more': 'More',
   'home.list.lastupdated': 'Last Updated',
   'home.carousel.editorsPick': "Editor's Pick",
   'home.carousel.uncategorized': 'Uncategorized',
