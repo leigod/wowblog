@@ -4,11 +4,14 @@
 自动记录（零侵入业务代码）：
   1. /api/admin/* 下的写操作（POST/PUT/PATCH/DELETE）——Admin/Editor 的后台数据变更
   2. /api/mcp/* 下的写操作——本地 Agent 经 API 令牌发起的 Open API 调用
-  3. 登录/登出（/api/login、/api/auth/login、/api/auth/logout）
-  4. OAuth 回调登录（/api/auth/callback/{provider}），从响应 Cookie 取真实用户名
+  3. Blog 工作台的文章内容写操作——普通用户在自己工作台的增删改与状态变更
+  4. 网页端文档书/文档的内容写操作——不记评论等互动
+  5. 登录/登出（/api/login、/api/auth/login、/api/auth/logout）
+  6. OAuth 回调登录（/api/auth/callback/{provider}），从响应 Cookie 取真实用户名
 
 不记录页面浏览（GET），只记"改"——与云平台操作审计（阿里云 ActionTrail 等）惯例一致。
 登录类端点例外：失败尝试也记录，是安全审计重点。
+点赞、收藏、关注、评论、阅读历史等高频互动接口不记，避免日志表被用户行为淹没。
 
 身份识别：
   - 登录 JWT（Bearer eyJ...）：解出 sub → 查用户拿 user_id/role
@@ -52,6 +55,48 @@ _AUTH_ENDPOINTS = {
 _WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
 _OAUTH_CALLBACK_PREFIX = '/api/auth/callback/'
 _DETAIL_MAX_CHARS = 8000
+
+# Blog 工作台文章内容写操作：精确路径 + 带资源 id 的前缀路径
+_BLOG_EXACT_ACTIONS = {
+    ('/api/blog/articles/create', 'POST'): 'blog:create_article',
+}
+_BLOG_PREFIX_ACTIONS = (
+    ('/api/blog/articles/update/', 'POST', 'blog:update_article'),
+    ('/api/blog/articles/delete/', 'DELETE', 'blog:delete_article'),
+    ('/api/blog/articles/update_status/', 'POST', 'blog:update_article_status'),
+    ('/api/blog/articles/update_blog_meta/', 'POST', 'blog:update_blog_meta'),
+)
+
+# 网页端文档书/文档内容写操作（MCP 侧另由 /api/mcp/* 规则记录）
+_DOC_EXACT_ACTIONS = {
+    ('/api/docbooks', 'POST'): 'doc:create_docbook',
+    ('/api/docs', 'POST'): 'doc:create_doc',
+}
+_DOC_PREFIX_ACTIONS = (
+    ('/api/docbooks/', 'PUT', 'doc:update_docbook'),
+    ('/api/docbooks/', 'DELETE', 'doc:delete_docbook'),
+    ('/api/docs/', 'PUT', 'doc:update_doc'),
+    ('/api/docs/', 'DELETE', 'doc:delete_doc'),
+    ('/api/docs/', 'POST', 'doc:move_doc'),
+)
+
+
+def _content_write_action(path: str, method: str) -> Optional[str]:
+    """返回内容写操作的 action 名；非内容写操作返回 None。"""
+    method = method.upper()
+    exact = _BLOG_EXACT_ACTIONS.get((path, method)) or _DOC_EXACT_ACTIONS.get((path, method))
+    if exact:
+        return exact
+    for prefix, allowed_method, action in _BLOG_PREFIX_ACTIONS:
+        if method == allowed_method and path.startswith(prefix):
+            return action
+    # /api/docs/{id}/comments 虽是 POST，但属于互动，不记
+    if path.startswith('/api/docs/') and path.endswith('/comments'):
+        return None
+    for prefix, allowed_method, action in _DOC_PREFIX_ACTIONS:
+        if method == allowed_method and path.startswith(prefix):
+            return action
+    return None
 
 # 请求体中需要脱敏的字段名（小写比较）
 _SENSITIVE_KEYS = {
@@ -220,7 +265,8 @@ async def admin_audit_middleware(request: Request, call_next):
     is_oauth = path.startswith(_OAUTH_CALLBACK_PREFIX) and method in ('GET', 'POST')
     is_admin_write = path.startswith('/api/admin') and method in _WRITE_METHODS
     is_mcp_write = path.startswith('/api/mcp') and method in _WRITE_METHODS
-    if not (auth_action or is_oauth or is_admin_write or is_mcp_write):
+    content_action = _content_write_action(path, method)
+    if not (auth_action or is_oauth or is_admin_write or is_mcp_write or content_action):
         return await call_next(request)
 
     # 预读 body（Starlette Request 会缓存 _body，后续路由仍可正常读取）
@@ -231,6 +277,8 @@ async def admin_audit_middleware(request: Request, call_next):
         action = auth_action
     elif is_oauth:
         action = f'oauth:{path[len(_OAUTH_CALLBACK_PREFIX):].strip("/")}'
+    elif content_action:
+        action = content_action  # Blog 工作台 / 网页端文档内容写操作
     else:
         action = f'{method}:{path}'  # /api/admin/* 与 /api/mcp/* 写操作
     try:
