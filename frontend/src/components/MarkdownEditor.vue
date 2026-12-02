@@ -91,9 +91,49 @@
     <!-- 编辑器内容 -->
     <editor-content :editor="editor" class="editor-content" />
 
+    <!-- 表格气泡菜单：光标在表格内时出现，可增删行列与删除表格 -->
+    <bubble-menu
+      v-if="editor"
+      :editor="editor"
+      plugin-key="markdownEditorTableMenu"
+      :tippy-options="{ duration: 100 }"
+      :should-show="() => editor?.isActive('table') ?? false"
+    >
+      <div class="md-editor-table-bubble">
+        <button type="button" title="左侧插入列" @click.stop.prevent="tableCommand('addColumnBefore')">
+          列前+
+        </button>
+        <button type="button" title="右侧插入列" @click.stop.prevent="tableCommand('addColumnAfter')">
+          列后+
+        </button>
+        <button type="button" title="删除当前列" @click.stop.prevent="tableCommand('deleteColumn')">
+          列 -
+        </button>
+        <span class="md-editor-table-bubble-sep"></span>
+        <button type="button" title="上方插入行" @click.stop.prevent="tableCommand('addRowBefore')">
+          行前+
+        </button>
+        <button type="button" title="下方插入行" @click.stop.prevent="tableCommand('addRowAfter')">
+          行后+
+        </button>
+        <button type="button" title="删除当前行" @click.stop.prevent="tableCommand('deleteRow')">
+          行 -
+        </button>
+        <span class="md-editor-table-bubble-sep"></span>
+        <button
+          type="button"
+          class="is-danger"
+          title="删除表格"
+          @click.stop.prevent="tableCommand('deleteTable')"
+        >
+          删表
+        </button>
+      </div>
+    </bubble-menu>
+
     <!-- 提示 -->
     <div class="editor-hint">
-      支持 Markdown 语法：# 标题、**粗体**、*斜体*、`代码`、> 引用、- 列表、[文字](链接)、| 表格 |（可粘贴 Markdown 表格）
+      支持 Markdown 语法：# 标题、**粗体**、*斜体*、`代码`、> 引用、- 列表、[文字](链接)、| 表格 |（可粘贴 Markdown 表格；光标置于表格内可增删行列）
     </div>
 
     <!-- 链接对话框 -->
@@ -112,6 +152,25 @@
       <template #footer>
         <el-button @click="dialogLinkVisible = false">取消</el-button>
         <el-button type="primary" @click="onSubmitLink">确认</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 插入表格对话框：行列数可指定，不再固定 3×3 -->
+    <el-dialog v-model="dialogTableVisible" title="插入表格" width="420">
+      <el-form :model="tableForm" label-width="90px">
+        <el-form-item label="行数">
+          <el-input-number v-model="tableForm.rows" :min="1" :max="20" />
+        </el-form-item>
+        <el-form-item label="列数">
+          <el-input-number v-model="tableForm.cols" :min="1" :max="20" />
+        </el-form-item>
+        <el-form-item label="包含表头">
+          <el-switch v-model="tableForm.withHeaderRow" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogTableVisible = false">取消</el-button>
+        <el-button type="primary" @click="onSubmitTable">插入</el-button>
       </template>
     </el-dialog>
 
@@ -152,7 +211,7 @@
 import { ref, reactive, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
-import { useEditor, EditorContent } from '@tiptap/vue-3'
+import { BubbleMenu, useEditor, EditorContent } from '@tiptap/vue-3'
 import { Extension, InputRule } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -244,6 +303,14 @@ const linkForm = reactive({
   text: '',
   url: '',
   newWindow: false
+})
+
+// 插入表格对话框状态
+const dialogTableVisible = ref(false)
+const tableForm = reactive({
+  rows: 3,
+  cols: 3,
+  withHeaderRow: true
 })
 
 const editor = useEditor({
@@ -399,10 +466,59 @@ const onSubmitLink = () => {
   }
 }
 
-// 插入 3×3 表格（带表头）
+// 插入表格：弹窗指定行列数，不再固定 3×3
 const insertTable = () => {
   if (!editor.value) return
-  editor.value.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+  tableForm.rows = 3
+  tableForm.cols = 3
+  tableForm.withHeaderRow = true
+  dialogTableVisible.value = true
+}
+
+const onSubmitTable = () => {
+  if (!editor.value) return
+  const rows = Math.min(20, Math.max(1, Number(tableForm.rows) || 3))
+  const cols = Math.min(20, Math.max(1, Number(tableForm.cols) || 3))
+  dialogTableVisible.value = false
+  editor.value.chain().focus().insertTable({ rows, cols, withHeaderRow: tableForm.withHeaderRow }).run()
+}
+
+// 表格气泡菜单命令
+type TableCommand =
+  | 'addColumnBefore'
+  | 'addColumnAfter'
+  | 'deleteColumn'
+  | 'addRowBefore'
+  | 'addRowAfter'
+  | 'deleteRow'
+  | 'deleteTable'
+
+const tableCommand = (command: TableCommand) => {
+  if (!editor.value) return
+  const chain = editor.value.chain().focus()
+  switch (command) {
+    case 'addColumnBefore':
+      chain.addColumnBefore().run()
+      break
+    case 'addColumnAfter':
+      chain.addColumnAfter().run()
+      break
+    case 'deleteColumn':
+      chain.deleteColumn().run()
+      break
+    case 'addRowBefore':
+      chain.addRowBefore().run()
+      break
+    case 'addRowAfter':
+      chain.addRowAfter().run()
+      break
+    case 'deleteRow':
+      chain.deleteRow().run()
+      break
+    case 'deleteTable':
+      chain.deleteTable().run()
+      break
+  }
 }
 
 // 从URL插入图片
@@ -775,5 +891,48 @@ onBeforeUnmount(() => {
 :deep(.ProseMirror.resize-cursor) {
   cursor: ew-resize;
   cursor: col-resize;
+}
+</style>
+
+<!-- 气泡菜单由 Tippy 挂到 body 上，scoped 样式命中不到，单独用全局样式 -->
+<style>
+.md-editor-table-bubble {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--el-bg-color, #ffffff);
+  border: 1px solid var(--el-border-color, #dcdfe6);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+}
+
+.md-editor-table-bubble button {
+  border: 0;
+  background: transparent;
+  color: var(--el-text-color-regular, #606266);
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.md-editor-table-bubble button:hover {
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-color-primary, #409eff);
+}
+
+.md-editor-table-bubble button.is-danger:hover {
+  background: var(--el-color-danger-light-9, #fef0f0);
+  color: var(--el-color-danger, #f56c6c);
+}
+
+.md-editor-table-bubble-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--el-border-color, #dcdfe6);
 }
 </style>
