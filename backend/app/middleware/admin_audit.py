@@ -8,10 +8,10 @@
   4. 网页端文档书/文档的内容写操作——不记评论等互动
   5. 登录/登出（/api/login、/api/auth/login、/api/auth/logout）
   6. OAuth 回调登录（/api/auth/callback/{provider}），从响应 Cookie 取真实用户名
+  7. 所有 API 读操作（GET /api/* 及列表类 POST 查询），action 形如 GET:/api/...
 
-不记录页面浏览（GET），只记"改"——与云平台操作审计（阿里云 ActionTrail 等）惯例一致。
-登录类端点例外：失败尝试也记录，是安全审计重点。
-点赞、收藏、关注、评论、阅读历史等高频互动接口不记，避免日志表被用户行为淹没。
+日志页自身的 GET 不记（避免"看日志产生日志"）。登录失败尝试也记录，是安全审计重点。
+点赞、收藏、关注、评论等高频互动的写操作仍不记，避免日志表被用户行为淹没。
 
 身份识别：
   - 登录 JWT（Bearer eyJ...）：解出 sub → 查用户拿 user_id/role
@@ -97,6 +97,24 @@ def _content_write_action(path: str, method: str) -> Optional[str]:
         if method == allowed_method and path.startswith(prefix):
             return action
     return None
+
+
+# API 读操作：所有 GET /api/*，以及少量用 POST 实现的列表查询接口。
+# 排除日志页自身，避免查看日志时又生成一条日志。
+_API_READ_EXCLUDE_PREFIXES = ('/api/admin/logs/',)
+_POST_READ_PATHS = {
+    '/api/blog/articles/list',
+    '/api/blog/articles/item/tags',
+}
+
+
+def _is_api_read(path: str, method: str) -> bool:
+    method = method.upper()
+    if method == 'POST':
+        return path in _POST_READ_PATHS
+    if method != 'GET' or not path.startswith('/api/'):
+        return False
+    return not any(path.startswith(p) for p in _API_READ_EXCLUDE_PREFIXES)
 
 # 请求体中需要脱敏的字段名（小写比较）
 _SENSITIVE_KEYS = {
@@ -210,6 +228,15 @@ async def _record(request: Request, response, detail_raw: bytes, action: str) ->
     if username is None and action in ('login', 'logout'):
         username = _username_from_body(detail_raw, content_type)
 
+    # 读操作没有 body，把 query 参数记下来（筛选条件、分页等审计时有用）
+    if request.method.upper() == 'GET' and request.url.query:
+        query = dict(request.query_params)
+        if query:
+            if body is None:
+                body = {}
+            if isinstance(body, dict):
+                body['_query'] = query
+
     detail = _sanitize(body) if body is not None else None
     if token_kind and isinstance(detail, dict):
         detail['_auth_via'] = token_kind
@@ -266,7 +293,8 @@ async def admin_audit_middleware(request: Request, call_next):
     is_admin_write = path.startswith('/api/admin') and method in _WRITE_METHODS
     is_mcp_write = path.startswith('/api/mcp') and method in _WRITE_METHODS
     content_action = _content_write_action(path, method)
-    if not (auth_action or is_oauth or is_admin_write or is_mcp_write or content_action):
+    is_api_read = _is_api_read(path, method)
+    if not (auth_action or is_oauth or is_admin_write or is_mcp_write or content_action or is_api_read):
         return await call_next(request)
 
     # 预读 body（Starlette Request 会缓存 _body，后续路由仍可正常读取）
@@ -280,7 +308,7 @@ async def admin_audit_middleware(request: Request, call_next):
     elif content_action:
         action = content_action  # Blog 工作台 / 网页端文档内容写操作
     else:
-        action = f'{method}:{path}'  # /api/admin/* 与 /api/mcp/* 写操作
+        action = f'{method}:{path}'  # /api/admin/* 与 /api/mcp/* 写操作、API 读操作
     try:
         await _record(request, response, detail_raw, action)
     except Exception as e:
