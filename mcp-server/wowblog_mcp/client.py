@@ -82,3 +82,38 @@ class WowBlogClient:
                 files={'file': (path.name, fh)},
                 data={'purpose': purpose},
             )
+
+    # --- 文章审核（Admin） ---
+    def review_article(self, article_id: int, action: str, note: str = '') -> dict:
+        payload: dict[str, Any] = {'action': action}
+        if note:
+            payload['note'] = note
+        return self._request('POST', f'/mcp/articles/{article_id}/review', json=payload)
+
+    # --- 平台系列（Admin / Author） ---
+    def list_series(self) -> dict:
+        return self._request('GET', '/mcp/series')
+
+    # --- 文档书 / 文档（Admin） ---
+    def list_docbooks(self, keyword: str = '', limit: int = 100) -> dict:
+        return self._request(
+            'GET', '/mcp/docbooks', params={'keyword': keyword, 'limit': limit}
+        )
+
+    def publish_docbook(self, payload: dict) -> dict:
+        return self._request('POST', '/mcp/docbooks', json=payload)
+
+    def update_docbook(self, docbook_id: int, payload: dict) -> dict:
+        return self._request('PUT', f'/mcp/docbooks/{docbook_id}', json=payload)
+
+    def list_docs(self, docbook_id: int, keyword: str = '', limit: int = 100) -> dict:
+        return self._request(
+            'GET', f'/mcp/docbooks/{docbook_id}/docs',
+            params={'keyword': keyword, 'limit': limit},
+        )
+
+    def publish_doc(self, payload: dict) -> dict:
+        return self._request('POST', '/mcp/docs', json=payload)
+
+    def update_doc(self, doc_id: int, payload: dict) -> dict:
+        return self._request('PUT', f'/mcp/docs/{doc_id}', json=payload)

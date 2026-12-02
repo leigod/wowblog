@@ -1,6 +1,12 @@
 """WowBlog MCP Server（stdio 传输）。
 
-暴露四个业务工具：publish_article / update_article / upload_image / list_categories。
+暴露业务工具：
+- 文章：publish_article / update_article / review_article（Admin 审核）
+- 元数据：list_categories / list_series（平台系列，Admin 与 Author 均可）
+- 媒体：upload_image
+- 文档书/文档：publish_docbook / update_docbook / list_docbooks /
+  publish_doc / update_doc / list_docs（仅 Admin 令牌）
+
 不含任何令牌管理工具——本地 Agent 无法用令牌创建/吊销令牌。
 """
 import sys
@@ -155,6 +161,253 @@ def list_categories() -> str:
     lines.append('平台分类:')
     lines += [f"  id={c['id']} {c['name']} (slug={c.get('slug')})" for c in site] or ['  （无）']
     return '\n'.join(lines)
+
+
+@mcp.tool()
+def list_series() -> str:
+    """列出平台系列，供发布文章时选用 series_id（需 blog:read，Admin 与 Author 均可）。"""
+    try:
+        data = _client().list_series()
+    except (WowBlogError, ValueError) as exc:
+        return f'查询失败: {exc}'
+    items = data.get('series') or []
+    lines = ['平台系列:']
+    lines += [
+        f"  id={s['id']} {s['name']} (slug={s.get('slug')}, 排序={s.get('sort')})"
+        for s in items
+    ] or ['  （无）']
+    return '\n'.join(lines)
+
+
+@mcp.tool()
+def review_article(article_id: int, action: str, note: str = '') -> str:
+    """审核放行或驳回待审核（pending）文章，仅 Admin 令牌可用（需 article:review）。
+
+    Args:
+        article_id: 文章 ID
+        action: approve（放行发布）或 reject（驳回为草稿）
+        note: 审核备注，记入服务端日志
+    """
+    if action not in ('approve', 'reject'):
+        return '错误: action 只能是 approve 或 reject'
+    try:
+        data = _client().review_article(article_id, action, note)
+    except (WowBlogError, ValueError) as exc:
+        return f'审核失败: {exc}'
+    return (
+        f"审核成功: id={data.get('id')}, 标题={data.get('title')}, "
+        f"状态={data.get('status')}, 操作={data.get('review_action')}"
+    )
+
+
+@mcp.tool()
+def list_docbooks(keyword: str = '', limit: int = 100) -> str:
+    """列出当前 Admin 令牌主人创建的文档书（需 docbook:write）。"""
+    try:
+        data = _client().list_docbooks(keyword, limit)
+    except (WowBlogError, ValueError) as exc:
+        return f'查询失败: {exc}'
+    items = data.get('docbooks') or []
+    lines = [f'文档书（{len(items)} 本）:']
+    lines += [
+        f"  id={d['id']} {d['name']} (slug={d.get('slug')}, 公开={d.get('is_public')}, "
+        f"文档数={d.get('doc_count')})"
+        for d in items
+    ] or ['  （无）']
+    return '\n'.join(lines)
+
+
+@mcp.tool()
+def publish_docbook(
+    name: str,
+    slug: str,
+    description: str = '',
+    cover: str = '',
+    icon: str = '',
+    is_public: bool = True,
+    show_sidebar: bool = True,
+    allow_comment: bool = True,
+    allow_search: bool = True,
+    theme: str = 'default',
+    sort_order: int = 0,
+) -> str:
+    """创建文档书，仅 Admin 令牌可用（需 docbook:write）。slug 全站唯一。
+
+    Args:
+        name: 文档书名称
+        slug: URL 标识（英文/短横线，全站唯一）
+        description: 描述
+        cover: 封面图 URL
+        icon: 图标
+        is_public: 是否公开
+        show_sidebar: 是否显示侧边栏
+        allow_comment: 是否允许评论
+        allow_search: 是否允许搜索
+        theme: 主题样式
+        sort_order: 排序值
+    """
+    payload: dict = {'name': name, 'slug': slug}
+    for key, value in (
+        ('description', description), ('cover', cover), ('icon', icon),
+        ('theme', theme if theme != 'default' else ''),
+    ):
+        if value:
+            payload[key] = value
+    payload.update({
+        'is_public': is_public,
+        'show_sidebar': show_sidebar,
+        'allow_comment': allow_comment,
+        'allow_search': allow_search,
+        'sort_order': sort_order,
+    })
+    try:
+        data = _client().publish_docbook(payload)
+    except (WowBlogError, ValueError) as exc:
+        return f'创建文档书失败: {exc}'
+    return (
+        f"创建成功: id={data.get('id')}, 名称={data.get('name')}, "
+        f"slug={data.get('slug')}, 文档书地址=/docs/{data.get('slug')}"
+    )
+
+
+@mcp.tool()
+def update_docbook(
+    docbook_id: int,
+    name: str = '',
+    slug: str = '',
+    description: str = '',
+    cover: str = '',
+    icon: str = '',
+    is_public: bool | None = None,
+    show_sidebar: bool | None = None,
+    allow_comment: bool | None = None,
+    allow_search: bool | None = None,
+    theme: str = '',
+    sort_order: int | None = None,
+) -> str:
+    """更新自己创建的文档书，仅 Admin 令牌可用（需 docbook:write）。
+
+    留空的字符串参数表示不修改；布尔参数传 None 表示不修改。
+    """
+    payload: dict = {}
+    for key, value in (
+        ('name', name), ('slug', slug), ('description', description),
+        ('cover', cover), ('icon', icon), ('theme', theme),
+        ('is_public', is_public), ('show_sidebar', show_sidebar),
+        ('allow_comment', allow_comment), ('allow_search', allow_search),
+        ('sort_order', sort_order),
+    ):
+        if value not in (None, ''):
+            payload[key] = value
+    if not payload:
+        return '错误: 至少需要提供一个要修改的字段'
+    try:
+        data = _client().update_docbook(docbook_id, payload)
+    except (WowBlogError, ValueError) as exc:
+        return f'更新文档书失败: {exc}'
+    return f"更新成功: id={data.get('id')}, 名称={data.get('name')}, slug={data.get('slug')}"
+
+
+@mcp.tool()
+def list_docs(docbook_id: int, keyword: str = '', limit: int = 100) -> str:
+    """列出指定文档书下的文档（含草稿），仅 Admin 令牌可用（需 doc:write）。"""
+    try:
+        data = _client().list_docs(docbook_id, keyword, limit)
+    except (WowBlogError, ValueError) as exc:
+        return f'查询失败: {exc}'
+    items = data.get('docs') or []
+    lines = [f'文档（{len(items)} 篇，共 {data.get("total", "?")} 篇）:']
+    lines += [
+        f"  id={d['id']} {d['title']} (slug={d.get('slug')}, 状态={d.get('status')})"
+        for d in items
+    ] or ['  （无）']
+    return '\n'.join(lines)
+
+
+@mcp.tool()
+def publish_doc(
+    docbook_id: int,
+    title: str,
+    slug: str,
+    content: str = '',
+    excerpt: str = '',
+    parent_id: int = 0,
+    sort_order: int = 0,
+    status: str = 'draft',
+) -> str:
+    """创建文档，仅 Admin 令牌可用（需 doc:write）。正文是 Markdown，不是 HTML。
+
+    Args:
+        docbook_id: 所属文档书 ID（可用 list_docbooks 查询）
+        title: 文档标题
+        slug: URL 标识（在文档书内唯一）
+        content: 正文 Markdown
+        excerpt: 摘要
+        parent_id: 父文档 ID，0 表示顶级
+        sort_order: 同级排序
+        status: draft / published / hidden；Admin 可直接 published
+    """
+    if status not in ('draft', 'published', 'hidden'):
+        return '错误: status 只能是 draft / published / hidden'
+    payload: dict = {
+        'docbook_id': docbook_id,
+        'title': title,
+        'slug': slug,
+        'status': status,
+        'parent_id': parent_id,
+        'sort_order': sort_order,
+    }
+    if content:
+        payload['content'] = content
+    if excerpt:
+        payload['excerpt'] = excerpt
+    try:
+        data = _client().publish_doc(payload)
+    except (WowBlogError, ValueError) as exc:
+        return f'创建文档失败: {exc}'
+    book_slug = data.get('docbook_slug') or docbook_id
+    return (
+        f"创建成功: id={data.get('id')}, 标题={data.get('title')}, "
+        f"slug={data.get('slug')}, 状态={data.get('status')}, "
+        f"文档地址=/docs/{book_slug}/{data.get('slug')}"
+    )
+
+
+@mcp.tool()
+def update_doc(
+    doc_id: int,
+    title: str = '',
+    slug: str = '',
+    content: str = '',
+    excerpt: str = '',
+    parent_id: int | None = None,
+    sort_order: int | None = None,
+    status: str = '',
+) -> str:
+    """更新自己创建的文档，仅 Admin 令牌可用（需 doc:write）。
+
+    留空的参数表示不修改；status 可选 draft / published / hidden。
+    """
+    if status and status not in ('draft', 'published', 'hidden'):
+        return '错误: status 只能是 draft / published / hidden'
+    payload: dict = {}
+    for key, value in (
+        ('title', title), ('slug', slug), ('content', content),
+        ('excerpt', excerpt), ('parent_id', parent_id),
+        ('sort_order', sort_order), ('status', status),
+    ):
+        if value not in (None, ''):
+            payload[key] = value
+    if not payload:
+        return '错误: 至少需要提供一个要修改的字段'
+    try:
+        data = _client().update_doc(doc_id, payload)
+    except (WowBlogError, ValueError) as exc:
+        return f'更新文档失败: {exc}'
+    return (
+        f"更新成功: id={data.get('id')}, 标题={data.get('title')}, "
+        f"状态={data.get('status')}"
+    )
 
 
 def main() -> None:

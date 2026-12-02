@@ -18,14 +18,20 @@ ALL_SCOPES = {
     'article:create',   # 创建文章（草稿）
     'article:update',   # 更新自己的文章
     'article:publish',  # 请求发布；站点审核开关开启时服务端仍强制转草稿
+    'article:review',   # 审核放行/驳回待审核文章（仅 Admin）
     'media:upload',     # 上传图片
-    'blog:read',        # 读取分类/系列等 blog 元数据
+    'blog:read',        # 读取分类/平台系列等 blog 元数据（Admin 与 Author 均可授予）
+    'docbook:write',    # 文档书创建/更新/列出（仅 Admin）
+    'doc:write',        # 文档创建/更新/列出（仅 Admin）
 }
 
 # 高危 scope：仅 Admin 可授予。
 # article:delete 当前无对应 MCP 工具，保留为后续扩展位； Blog 工作台不可见。
 ADMIN_ONLY_SCOPES = {
     'article:delete',
+    'article:review',
+    'docbook:write',
+    'doc:write',
 }
 
 ALL_SCOPES |= ADMIN_ONLY_SCOPES

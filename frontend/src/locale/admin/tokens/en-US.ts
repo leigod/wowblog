@@ -55,16 +55,22 @@ export default {
     article_create: 'Create articles',
     article_update: 'Update articles',
     article_publish: 'Request publish',
+    article_review: 'Review articles',
     media_upload: 'Upload media',
     blog_read: 'Read blog metadata',
+    docbook_write: 'Manage docbooks',
+    doc_write: 'Manage docs',
     article_delete: 'Delete articles'
   },
   scope_desc: {
     article_create: 'Create new articles (drafts) via the API',
     article_update: 'Update articles owned by the token owner',
     article_publish: 'Request publishing; the server still forces draft when site review is on',
+    article_review: 'Approve or reject pending articles (Admins only)',
     media_upload: 'Upload images for article body and cover',
-    blog_read: 'Read categories, series and other blog metadata',
+    blog_read: 'Read categories, platform series and other blog metadata',
+    docbook_write: 'Create, update and list docbooks (Admins only)',
+    doc_write: 'Create, update and list docs (Admins only)',
     article_delete: 'Delete articles (Admins only; no Agent tool yet)'
   },
   msg: {

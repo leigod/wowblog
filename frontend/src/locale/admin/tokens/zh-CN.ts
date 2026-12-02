@@ -55,16 +55,22 @@ export default {
     article_create: '创建文章',
     article_update: '更新文章',
     article_publish: '请求发布',
+    article_review: '审核文章',
     media_upload: '上传图片',
     blog_read: '读取博客元数据',
+    docbook_write: '管理文档书',
+    doc_write: '管理文档',
     article_delete: '删除文章'
   },
   scope_desc: {
     article_create: '通过接口新建文章（草稿）',
     article_update: '修改自己名下的文章',
     article_publish: '请求发布；站点开启审核时服务端仍强制转草稿',
+    article_review: '放行或驳回待审核文章（仅管理员可授予）',
     media_upload: '上传正文/封面图片',
-    blog_read: '读取分类、系列等博客元数据',
+    blog_read: '读取分类、平台系列等博客元数据',
+    docbook_write: '创建、更新、列出文档书（仅管理员可授予）',
+    doc_write: '创建、更新、列出文档（仅管理员可授予）',
     article_delete: '删除文章（仅管理员可授予，当前无对应 Agent 工具）'
   },
   msg: {

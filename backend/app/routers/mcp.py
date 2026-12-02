@@ -1,16 +1,24 @@
 """MCP 业务接口（本地 Agent 通过 API 令牌调用）。
 
-四个工具接口：publish_article / update_article / upload_image / list_categories。
+工具接口分组：
+- 文章：publish_article / update_article / review_article（Admin 审核放行）
+- 元数据：list_categories / list_series（平台系列，Admin 与 Author 均可）
+- 媒体：upload_image
+- 文档书/文档（仅 Admin）：list_docbooks / publish_docbook / update_docbook /
+  list_docs / publish_doc / update_doc
+
 一律用 API 令牌鉴权（require_scope），不接受登录 JWT；接口不含任何令牌管理
 能力——"用令牌管令牌"在协议层就不可能。
 
-业务逻辑全部复用已上线路由函数，不重写、不改核心代码：
+业务逻辑全部复用已上线路由/服务函数，不重写、不改核心代码：
 - create_article_public / update_article_public（app.routers.blog）
+- update_article_status（app.internal.articles）
+- DocBookService / DocService（app.services）
 - upload_file（app.internal.upload）
 
 发布状态由 scope 决定：没有 article:publish 的令牌，即便请求 published
 也被服务端强制转 draft；站点总审核开关的兜底由 create_article_public 内部
-处理，MCP 绕不过去。
+处理，MCP 绕不过去。Admin 的 review_article 是放行 pending 的正规通道。
 """
 from typing import Annotated, Literal, List, Optional
 
@@ -23,8 +31,10 @@ from app.database import get_db
 from app.dependencies.api_token_auth import TokenPrincipal, require_scope
 from app.models.response import ApiResponse
 from app.models.schemas import articles as schemasArticles
+from app.models.schemas import docs as schemasDocs
 from app.models.data.user_blog import UserCategory
 from app.models.data.category import BlogCategory
+from app.models.data.series import BlogSeries
 from app.utils.response import success
 from app.utils.logger import api_logger
 
@@ -51,14 +61,22 @@ class MCPArticleUpdate(MCPArticlePublish):
     pass
 
 
+def _field(obj, key: str, default=None):
+    """统一从 ORM 对象或 dict 取字段（internal 层返回的是 ApiResponse.data）。"""
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
 def _article_brief(article) -> dict:
-    """从文章 ORM 对象提取给 Agent 的简要结果。"""
+    """从文章 ORM 对象或 dict 提取给 Agent 的简要结果。"""
+    slug = _field(article, 'slug', '') or ''
     return {
-        'id': getattr(article, 'id', None),
-        'title': getattr(article, 'title', None),
-        'slug': getattr(article, 'slug', None),
-        'status': getattr(article, 'status', None),
-        'url': f"/blog/article/{getattr(article, 'slug', '')}",
+        'id': _field(article, 'id'),
+        'title': _field(article, 'title'),
+        'slug': slug,
+        'status': _field(article, 'status'),
+        'url': f'/blog/article/{slug}',
     }
 
 
@@ -204,3 +222,232 @@ async def mcp_list_categories(
             {'id': c.id, 'name': c.name, 'slug': c.slug} for c in site_cats
         ],
     })
+
+
+# ---------------------------------------------------------------------------
+# 文章审核（Admin）
+# ---------------------------------------------------------------------------
+
+def _require_admin(principal: TokenPrincipal) -> None:
+    """scope 之外的角色兜底：防止旧令牌被手工改库塞入高危 scope。"""
+    if getattr(principal.user, 'role', None) != 'Admin':
+        raise HTTPException(status_code=403, detail='仅 Admin 角色令牌可用此功能')
+
+
+class MCPArticleReview(BaseModel):
+    action: Literal['approve', 'reject']
+    note: Optional[str] = Field(None, max_length=500, description='审核备注（记入日志）')
+
+
+@router.post('/mcp/articles/{article_id}/review', response_model=ApiResponse[dict])
+async def mcp_review_article(
+    article_id: int,
+    data: MCPArticleReview,
+    principal: Annotated[TokenPrincipal, Depends(require_scope('article:review'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """放行或驳回 pending 文章。仅 Admin 令牌，且仅 pending 状态可操作。"""
+    _require_admin(principal)
+    from app.crud.articles import get_article as get_article_by_id
+    from app.internal.articles import update_article_status
+
+    article = await get_article_by_id(db, article_id=article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail='文章不存在')
+    if getattr(article, 'status', None) != 'pending':
+        raise HTTPException(status_code=400, detail='仅待审核（pending）文章可审核')
+
+    target = 'published' if data.action == 'approve' else 'draft'
+    resp = await update_article_status(
+        article_id=article_id,
+        status_data=schemasArticles.BlogArticleUpdateStatus(status=target),
+        db=db,
+    )
+    result = _article_brief(_field(resp, 'data'))
+    result['review_action'] = data.action
+    api_logger.info(
+        f'MCP 审核文章 id={article_id} action={data.action} '
+        f'token_id={principal.token_id} note={data.note or ""}'
+    )
+    return success(data=result)
+
+
+# ---------------------------------------------------------------------------
+# 平台系列查询（Admin 与 Author）
+# ---------------------------------------------------------------------------
+
+@router.get('/mcp/series', response_model=ApiResponse[dict])
+async def mcp_list_series(
+    principal: Annotated[TokenPrincipal, Depends(require_scope('blog:read'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """列出平台系列（wb_series），发布文章时可用于填 series_id。"""
+    rows = (await db.execute(
+        select(BlogSeries).order_by(BlogSeries.sort, BlogSeries.id)
+    )).scalars().all()
+    return success(data={
+        'series': [
+            {
+                'id': s.id,
+                'name': s.name,
+                'slug': s.slug,
+                'description': s.series_desc,
+                'image': s.image,
+                'articles_order': s.articles_order,
+                'sort': s.sort,
+            }
+            for s in rows
+        ]
+    })
+
+
+# ---------------------------------------------------------------------------
+# 文档书 / 文档（仅 Admin 令牌）
+# ---------------------------------------------------------------------------
+
+def _docbook_brief(docbook) -> dict:
+    if hasattr(docbook, 'model_dump'):
+        return docbook.model_dump(mode='json')
+    return dict(docbook)
+
+
+def _doc_brief(doc) -> dict:
+    if hasattr(doc, 'model_dump'):
+        return doc.model_dump(mode='json')
+    return dict(doc)
+
+
+@router.get('/mcp/docbooks', response_model=ApiResponse[dict])
+async def mcp_list_docbooks(
+    principal: Annotated[TokenPrincipal, Depends(require_scope('docbook:write'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    keyword: str = '',
+    limit: int = 100,
+):
+    """列出令牌主人创建的文档书。"""
+    _require_admin(principal)
+    from app.services.docbook_service import DocBookService
+
+    items, _ = await DocBookService.get_docbook_list(
+        db, 0, min(max(limit, 1), 100), keyword
+    )
+    mine = [i for i in items if getattr(i, 'author_id', None) == principal.user.id]
+    return success(data={'docbooks': [_docbook_brief(i) for i in mine]})
+
+
+@router.post('/mcp/docbooks', response_model=ApiResponse[dict])
+async def mcp_publish_docbook(
+    data: schemasDocs.DocBookCreate,
+    principal: Annotated[TokenPrincipal, Depends(require_scope('docbook:write'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """创建文档书；slug 全站唯一。"""
+    _require_admin(principal)
+    from app.services.docbook_service import DocBookService
+
+    if not await DocBookService.validate_slug_unique(data.slug, None, db):
+        raise HTTPException(status_code=400, detail='文档书 URL 标识已存在')
+    created = await DocBookService.create_docbook(data, principal.user.id, db)
+    api_logger.info(f'MCP 创建文档书 id={created.id} token_id={principal.token_id}')
+    return success(data=_docbook_brief(created))
+
+
+@router.put('/mcp/docbooks/{docbook_id}', response_model=ApiResponse[dict])
+async def mcp_update_docbook(
+    docbook_id: int,
+    data: schemasDocs.DocBookUpdate,
+    principal: Annotated[TokenPrincipal, Depends(require_scope('docbook:write'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """更新自己创建的文档书。"""
+    _require_admin(principal)
+    from app.services.docbook_service import DocBookService
+
+    existing = await DocBookService.get_docbook_detail(docbook_id, db)
+    if not existing:
+        raise HTTPException(status_code=404, detail='文档书不存在')
+    if existing.author_id != principal.user.id:
+        raise HTTPException(status_code=403, detail='无权限编辑此文档书')
+    if data.slug and data.slug != existing.slug:
+        if not await DocBookService.validate_slug_unique(data.slug, docbook_id, db):
+            raise HTTPException(status_code=400, detail='文档书 URL 标识已存在')
+
+    updated = await DocBookService.update_docbook(docbook_id, data, db)
+    return success(data=_docbook_brief(updated))
+
+
+@router.get('/mcp/docbooks/{docbook_id}/docs', response_model=ApiResponse[dict])
+async def mcp_list_docs(
+    docbook_id: int,
+    principal: Annotated[TokenPrincipal, Depends(require_scope('doc:write'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    keyword: str = '',
+    limit: int = 100,
+):
+    """列出指定文档书下的文档（含草稿）。"""
+    _require_admin(principal)
+    from app.services.docbook_service import DocBookService
+    from app.services.doc_service import DocService
+
+    docbook = await DocBookService.get_docbook_detail(docbook_id, db)
+    if not docbook:
+        raise HTTPException(status_code=404, detail='文档书不存在')
+    if docbook.author_id != principal.user.id:
+        raise HTTPException(status_code=403, detail='无权限查看此文档书')
+
+    docs, total = await DocService.get_doc_list(
+        docbook_id, db, 0, min(max(limit, 1), 100), keyword
+    )
+    return success(data={'docs': [_doc_brief(d) for d in docs], 'total': total})
+
+
+@router.post('/mcp/docs', response_model=ApiResponse[dict])
+async def mcp_publish_doc(
+    data: schemasDocs.DocCreate,
+    principal: Annotated[TokenPrincipal, Depends(require_scope('doc:write'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """创建文档。status 可直接传 published（Admin 不受文章审核开关约束）。"""
+    _require_admin(principal)
+    from app.services.docbook_service import DocBookService
+    from app.services.doc_service import DocService
+
+    docbook = await DocBookService.get_docbook_detail(data.docbook_id, db)
+    if not docbook:
+        raise HTTPException(status_code=404, detail='文档书不存在')
+    if docbook.author_id != principal.user.id:
+        raise HTTPException(status_code=403, detail='无权限在此文档书创建文档')
+    if not await DocService.validate_slug_unique(data.docbook_id, data.slug, None, db):
+        raise HTTPException(status_code=400, detail='URL 标识在此文档书中已存在')
+
+    created = await DocService.create_doc(data.docbook_id, data, principal.user.id, db)
+    result = _doc_brief(created)
+    result['docbook_slug'] = getattr(docbook, 'slug', None)
+    api_logger.info(f'MCP 创建文档 id={created.id} docbook={data.docbook_id} token_id={principal.token_id}')
+    return success(data=result)
+
+
+@router.put('/mcp/docs/{doc_id}', response_model=ApiResponse[dict])
+async def mcp_update_doc(
+    doc_id: int,
+    data: schemasDocs.DocUpdate,
+    principal: Annotated[TokenPrincipal, Depends(require_scope('doc:write'))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """更新自己创建的文档。"""
+    _require_admin(principal)
+    from app.services.docbook_service import DocBookService
+    from app.services.doc_service import DocService
+
+    existing = await DocService.get_doc_detail(doc_id, db, increase_view=False)
+    if not existing:
+        raise HTTPException(status_code=404, detail='文档不存在')
+    docbook = await DocBookService.get_docbook_detail(existing.docbook_id, db)
+    if not docbook or docbook.author_id != principal.user.id:
+        raise HTTPException(status_code=403, detail='无权限编辑此文档')
+    if data.slug and data.slug != existing.slug:
+        if not await DocService.validate_slug_unique(existing.docbook_id, data.slug, doc_id, db):
+            raise HTTPException(status_code=400, detail='URL 标识在此文档书中已存在')
+
+    updated = await DocService.update_doc(doc_id, data, db)
+    return success(data=_doc_brief(updated))

@@ -256,6 +256,21 @@ const baseScopes: ScopeOption[] = [
 const adminScopes: ScopeOption[] = [
   ...baseScopes,
   {
+    value: 'article:review',
+    labelKey: 'admin.tokens.scope.article_review',
+    descKey: 'admin.tokens.scope_desc.article_review'
+  },
+  {
+    value: 'docbook:write',
+    labelKey: 'admin.tokens.scope.docbook_write',
+    descKey: 'admin.tokens.scope_desc.docbook_write'
+  },
+  {
+    value: 'doc:write',
+    labelKey: 'admin.tokens.scope.doc_write',
+    descKey: 'admin.tokens.scope_desc.doc_write'
+  },
+  {
     value: 'article:delete',
     labelKey: 'admin.tokens.scope.article_delete',
     descKey: 'admin.tokens.scope_desc.article_delete'
