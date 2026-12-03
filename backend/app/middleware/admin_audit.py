@@ -8,7 +8,8 @@
   4. 网页端文档书/文档的内容写操作——不记评论等互动
   5. 登录/登出（/api/login、/api/auth/login、/api/auth/logout）
   6. OAuth 回调登录（/api/auth/callback/{provider}），从响应 Cookie 取真实用户名
-  7. 所有 API 读操作（GET /api/* 及列表类 POST 查询），action 形如 GET:/api/...
+  7. 管理后台 / MCP / 工作台的读操作（GET 及列表类 POST 查询），action 形如 GET:/api/...
+     公开浏览类接口（文章详情/列表/标签等）调用频繁，不入库
 
 日志页自身的 GET 不记（避免"看日志产生日志"）。登录失败尝试也记录，是安全审计重点。
 点赞、收藏、关注、评论等高频互动的写操作仍不记，避免日志表被用户行为淹没。
@@ -99,12 +100,22 @@ def _content_write_action(path: str, method: str) -> Optional[str]:
     return None
 
 
-# API 读操作：所有 GET /api/*，以及少量用 POST 实现的列表查询接口。
-# 排除日志页自身，避免查看日志时又生成一条日志。
-_API_READ_EXCLUDE_PREFIXES = ('/api/admin/logs/',)
+# API 读操作白名单：只记 admin 管理后台 / MCP / Creator 工作台 / Blog 工作台的读操作。
+# 公开浏览接口（文章详情、列表、标签、导航、用户态接口等）调用频繁，不入库，
+# 避免日志表被"看页面"刷爆，同时减少审计写入对连接池的压力。
+_API_READ_ALLOW_PREFIXES = (
+    '/api/admin/',    # 管理后台
+    '/api/mcp/',      # MCP Open API
+    '/api/creator/',  # 个人博客工作台
+)
+_API_READ_EXCLUDE_PREFIXES = ('/api/admin/logs/',)  # 看日志不产生日志
+_BLOG_WORKSPACE_READ_PREFIXES = (
+    '/api/blog/articles/mydetail/',  # 工作台读取自己的文章
+    '/api/blog/articles/stat',       # 工作台统计（含 statistics）
+)
 _POST_READ_PATHS = {
-    '/api/blog/articles/list',
-    '/api/blog/articles/item/tags',
+    '/api/blog/articles/list',        # 工作台文章列表
+    '/api/blog/articles/item/tags',   # 工作台标签选项
 }
 
 
@@ -114,7 +125,11 @@ def _is_api_read(path: str, method: str) -> bool:
         return path in _POST_READ_PATHS
     if method != 'GET' or not path.startswith('/api/'):
         return False
-    return not any(path.startswith(p) for p in _API_READ_EXCLUDE_PREFIXES)
+    if any(path.startswith(p) for p in _API_READ_EXCLUDE_PREFIXES):
+        return False
+    if any(path.startswith(p) for p in _API_READ_ALLOW_PREFIXES):
+        return True
+    return any(path.startswith(p) for p in _BLOG_WORKSPACE_READ_PREFIXES)
 
 # 请求体中需要脱敏的字段名（小写比较）
 _SENSITIVE_KEYS = {
@@ -134,6 +149,28 @@ def _sanitize(obj: Any) -> Any:
     if isinstance(obj, list):
         return [_sanitize(i) for i in obj]
     return obj
+
+
+def _truncate_detail(detail: Any, limit: int = _DETAIL_MAX_CHARS) -> Any:
+    """按对象裁剪 detail，返回值始终可被 json.loads 解析。
+
+    旧写法 json.dumps(...)[:8000] + '...(truncated)' 的截断点常落在字符串
+    或转义序列中间，读日志页 json.loads 时抛 JSONDecodeError，整页 500。
+    """
+    text = json.dumps(detail, ensure_ascii=False)
+    if len(text) <= limit:
+        return detail
+    preview = text[:max(0, limit - 256)]
+    result: dict = {
+        '_truncated': True,
+        'original_chars': len(text),
+        'preview': preview,
+    }
+    # 包装后可能略微超限，收敛到限额内
+    while len(json.dumps(result, ensure_ascii=False)) > limit and preview:
+        preview = preview[:len(preview) // 2]
+        result['preview'] = preview
+    return result
 
 
 def _jwt_username(token: str) -> Optional[str]:
@@ -240,9 +277,8 @@ async def _record(request: Request, response, detail_raw: bytes, action: str) ->
     detail = _sanitize(body) if body is not None else None
     if token_kind and isinstance(detail, dict):
         detail['_auth_via'] = token_kind
+    detail = _truncate_detail(detail) if detail is not None else None
     detail_json = json.dumps(detail, ensure_ascii=False) if detail is not None else None
-    if detail_json and len(detail_json) > _DETAIL_MAX_CHARS:
-        detail_json = detail_json[:_DETAIL_MAX_CHARS] + '...(truncated)'
 
     async with AsyncSessionLocal() as session:
         if bearer.startswith('wblive_'):

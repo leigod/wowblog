@@ -212,6 +212,7 @@ def _format_createtime(value) -> str:
         return str(value)
 
 
+@mcp.tool()
 def list_docbooks(keyword: str = '', limit: int = 100) -> str:
     """列出平台上全部文档书，含创建时间与创建人（需 docbook:write，仅 Admin）。"""
     try:

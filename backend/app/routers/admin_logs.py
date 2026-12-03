@@ -5,7 +5,7 @@
 注意：本模块自身的 GET 查询不会被审计中间件记录（只记写操作）。
 """
 import json
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, func, and_
@@ -28,6 +28,20 @@ def success(msg: str = "操作成功", **kwargs):
         "msg": msg,
         **kwargs
     }
+
+
+def _safe_json(raw: Optional[str]) -> Optional[Any]:
+    """解析日志 detail。
+
+    历史版本曾把超长 JSON 字符串硬截断后追加 '...(truncated)'，库中可能残留
+    非法 JSON；此处降级为原始文本，避免单条坏记录导致整个列表接口 500。
+    """
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except (ValueError, TypeError):
+        return {'_raw': str(raw)[:2000], '_parse_error': True}
 
 
 router = APIRouter(
@@ -88,7 +102,7 @@ async def list_admin_logs(
                 'action': r.action,
                 'method': r.method,
                 'path': r.path,
-                'detail': json.loads(r.detail) if r.detail else None,
+                'detail': _safe_json(r.detail),
                 'status_code': r.status_code,
                 'ip': r.ip,
                 'user_agent': r.user_agent,

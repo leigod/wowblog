@@ -940,3 +940,31 @@ async def update_site_config(
         invalidate_cache()
         return success(data=config)
     return error(msg='系统配置不存在', data={'error': '系统配置不存在'})
+
+
+###########
+# 仪表盘统计
+###########
+
+@router.get('/dashboard/stats', response_model=ApiResponse[dict])
+async def get_dashboard_stats(db: AsyncSession = Depends(get_db)):
+    """管理后台仪表盘统计（全站口径）。
+
+    - total_articles: 全站已发布文章数
+    - total_authors: 已开通个人 blog 的用户数（wb_user_blogs 一人一行）
+    """
+    import app.models.data.user_blog as modelsUserBlog
+
+    total_articles = (await db.execute(
+        select(func.count()).select_from(modelsArticles.BlogArticle).where(
+            modelsArticles.BlogArticle.status == 'published'
+        )
+    )).scalar() or 0
+    total_authors = (await db.execute(
+        select(func.count()).select_from(modelsUserBlog.UserBlogConfig)
+    )).scalar() or 0
+
+    return success(data={
+        'total_articles': total_articles,
+        'total_authors': total_authors,
+    })
