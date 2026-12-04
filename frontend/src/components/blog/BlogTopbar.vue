@@ -51,21 +51,6 @@
           </template>
         </el-dropdown>
 
-        <el-dropdown class="bh-nav-catalog-wrap" trigger="click" @command="onMoreNavCommand">
-          <button class="bh-nav-catalog-btn" :aria-label="$t('blog.home.nav_catalog')">
-            <el-icon :size="20"><Menu /></el-icon>
-          </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item
-                v-for="nav in navs"
-                :key="nav.id"
-                :command="nav"
-                :class="{ 'is-active-nav': isNavActive(nav) }"
-              >{{ nav.label }}</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
       </nav>
 
       <div class="bh-nav-measure" ref="navMeasureRef" aria-hidden="true">
@@ -87,6 +72,27 @@
           <el-icon style="margin-right: 4px"><EditPen /></el-icon>
           {{ $t('navbar.usercenter.write') }}
         </el-button>
+        <!-- 移动端目录：有导航数据才显示，随右侧图标组靠右排列 -->
+        <el-dropdown
+          v-if="navs && navs.length > 0"
+          class="bh-nav-catalog-wrap"
+          trigger="click"
+          @command="onMoreNavCommand"
+        >
+          <button class="bh-nav-catalog-btn" :aria-label="$t('blog.home.nav_catalog')">
+            <el-icon :size="20"><Menu /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="nav in navs"
+                :key="nav.id"
+                :command="nav"
+                :class="{ 'is-active-nav': isNavActive(nav) }"
+              >{{ nav.label }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
   </header>

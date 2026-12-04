@@ -2710,6 +2710,32 @@ h3 {
     padding: 30px 10px;
   }
 
+  /* 移动端排版收紧：标题与正文都按紧凑阅读节奏，避免大字号 + 大行距占满屏 */
+  .wy-article-title {
+    font-size: 1.75rem;
+    line-height: 1.35;
+    font-weight: 700;
+  }
+  .wy-article-subtitle {
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.55;
+    margin-top: 0.75rem;
+  }
+  .wy-article-info {
+    font-size: 0.875rem;
+    line-height: 1.6;
+    margin-top: 1rem;
+    margin-bottom: 1.75rem;
+  }
+  .wy-article-content {
+    font-size: 1.0625rem;
+    line-height: 1.75;
+  }
+  .wy-article-content p {
+    margin-top: 1rem;
+  }
+
   .wy-article-content,
   .wy-article-tags {
     padding: 0;
