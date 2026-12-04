@@ -85,31 +85,64 @@
             </el-tag>
           </div>
         </el-row>
-        <!-- 标签下方的所属系列卡片：Part N of M + 进度条 + 描述 -->
+        <!-- 标签下方的所属系列卡片：进度区 + 下一篇区 -->
         <el-row v-if="activeSeriesProgress" justify="center" class="wy-series-card-row">
-          <div class="wy-series-card" @click="handleSeriesProgressClick(activeSeriesProgress)">
-            <div class="wy-series-card-head">
-              <el-icon class="wy-series-card-icon"><CollectionTag /></el-icon>
-              <span class="wy-series-card-name">{{ activeSeriesProgress.name }}</span>
+          <div class="wy-series-card">
+            <div
+              class="wy-series-card-main"
+              @click="handleSeriesProgressClick(activeSeriesProgress)"
+            >
+              <div class="wy-series-card-head">
+                <el-icon class="wy-series-card-icon"><CollectionTag /></el-icon>
+                <span class="wy-series-card-name">{{ activeSeriesProgress.name }}</span>
+              </div>
+              <div class="wy-series-card-progress-label">
+                {{
+                  t('article.detail.series_part', {
+                    index: activeSeriesProgress.index,
+                    total: activeSeriesProgress.total
+                  })
+                }}
+              </div>
+              <div class="wy-series-card-bar">
+                <div
+                  class="wy-series-card-bar-fill"
+                  :style="{
+                    width: (activeSeriesProgress.index / activeSeriesProgress.total) * 100 + '%'
+                  }"
+                ></div>
+              </div>
+              <div v-if="activeSeriesProgress.description" class="wy-series-card-desc">
+                {{ activeSeriesProgress.description }}
+              </div>
             </div>
-            <div class="wy-series-card-progress-label">
-              {{
-                t('article.detail.series_part', {
-                  index: activeSeriesProgress.index,
-                  total: activeSeriesProgress.total
-                })
-              }}
-            </div>
-            <div class="wy-series-card-bar">
+            <div
+              v-if="activeSeriesProgress.next_article"
+              class="wy-series-card-next"
+              @click="handleNextArticleClick(activeSeriesProgress.next_article)"
+            >
+              <div class="wy-series-card-next-label">{{ t('article.detail.series_next') }}</div>
+              <div class="wy-series-card-next-title">
+                {{ activeSeriesProgress.next_article.title }}
+              </div>
               <div
-                class="wy-series-card-bar-fill"
-                :style="{
-                  width: (activeSeriesProgress.index / activeSeriesProgress.total) * 100 + '%'
-                }"
-              ></div>
+                v-if="activeSeriesProgress.next_article.subtitle"
+                class="wy-series-card-next-desc"
+              >
+                {{ activeSeriesProgress.next_article.subtitle }}
+              </div>
+              <el-icon class="wy-series-card-next-arrow"><ArrowRight /></el-icon>
             </div>
-            <div v-if="activeSeriesProgress.description" class="wy-series-card-desc">
-              {{ activeSeriesProgress.description }}
+          </div>
+        </el-row>
+        <!-- 作者简介：作者填写过「关于我」才显示 -->
+        <el-row v-if="authorBio" justify="center" class="wy-author-bio-row">
+          <div class="wy-author-bio-card">
+            <div class="wy-author-bio-title">{{ t('article.detail.about_author') }}</div>
+            <div class="wy-author-bio-body" @click="handleAuthorClick">
+              <el-avatar :size="48" :src="circleUrl" class="wy-author-bio-avatar" />
+              <div class="wy-author-bio-name">{{ articleAuthor }}</div>
+              <div class="wy-author-bio-text">{{ authorBio }}</div>
             </div>
           </div>
         </el-row>
@@ -1043,6 +1076,8 @@ const innerDrawer = ref(false)
 const articleDetail = ref<any>()
 const articleStat = ref<any>()
 const articleAuthor = ref('')
+// 作者简介（个人资料「关于我」），为空时不展示作者卡片
+const authorBio = ref('')
 const articleUsername = ref('')
 const articleSeries = ref<any>()
 const readTime = ref('')
@@ -1356,6 +1391,7 @@ const loadArticleDetail = async () => {
       tagTtems.value = res.data.tags
       circleUrl.value = res.data.profile_image || '/avatar.png'
       articleAuthor.value = res.data.full_name || 'Unknown'
+      authorBio.value = (res.data.profile_bio || '').trim()
       articleUsername.value = res.data.username || ''
       articleStat.value = res.data.stat_data
       articleSeries.value = res.data.series
@@ -2099,6 +2135,12 @@ const handleSeriesProgressClick = (sp: any) => {
   } else if (sp.slug) {
     router.push(`/series/${sp.slug}`)
   }
+}
+
+// 系列卡片「下一个」：跳同系列下一篇文章详情
+const handleNextArticleClick = (next: any) => {
+  if (!next?.slug) return
+  router.push(`/article/${next.slug}`)
 }
 
 // 顶部旧版系列链接点击（兼容网站版顶部横条）
@@ -3136,14 +3178,17 @@ a[class^='share-network-'] span {
 .wy-series-card {
   width: 100%;
   max-width: 760px;
-  padding: 20px 24px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 12px;
   background: var(--el-bg-color);
-  cursor: pointer;
+  overflow: hidden;
   transition:
     border-color 0.2s,
     box-shadow 0.2s;
+}
+.wy-series-card-main {
+  padding: 20px 24px;
+  cursor: pointer;
 }
 .wy-series-card:hover {
   border-color: var(--el-color-primary);
@@ -3186,6 +3231,89 @@ a[class^='share-network-'] span {
   font-size: 13px;
   line-height: 1.7;
   color: var(--el-text-color-secondary);
+}
+/* 系列卡片下半区：下一篇链接 */
+.wy-series-card-next {
+  position: relative;
+  padding: 18px 60px 20px 24px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-light);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.wy-series-card-next:hover {
+  background: var(--el-fill-color);
+}
+.wy-series-card-next-label {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 6px;
+}
+.wy-series-card-next-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+  margin-bottom: 6px;
+}
+.wy-series-card-next-desc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wy-series-card-next-arrow {
+  position: absolute;
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 20px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 作者简介卡片（个人资料填写「关于我」后显示） */
+.wy-author-bio-row {
+  margin: 1.5rem 0;
+  padding: 0 24px;
+}
+.wy-author-bio-card {
+  width: 100%;
+  max-width: 760px;
+  padding: 24px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px;
+  background: var(--el-bg-color);
+}
+.wy-author-bio-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  margin-bottom: 18px;
+}
+.wy-author-bio-body {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 10px;
+  cursor: pointer;
+}
+.wy-author-bio-avatar {
+  grid-row: 1 / span 2;
+}
+.wy-author-bio-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  align-self: center;
+}
+.wy-author-bio-text {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--el-text-color-secondary);
+  white-space: pre-wrap;
 }
 
 /* ==================== 更多来自该 blog（截图1） + blog 信息区 ==================== */

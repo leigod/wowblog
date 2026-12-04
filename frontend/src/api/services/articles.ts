@@ -415,6 +415,18 @@ export const getStatistics = () => {
 }
 
 /**
+ * 管理后台仪表盘统计（全站口径）
+ * - total_articles: 全站已发布文章数
+ * - total_authors: 已开通个人 blog 的用户数
+ */
+export const getAdminDashboardStats = () => {
+  return request({
+    url: '/admin/dashboard/stats',
+    method: 'GET'
+  })
+}
+
+/**
  * 获取TOP文章
  * @param type 类型：views(浏览量)、likes(点赞数)、comments(评论数)
  * @param limit 返回数量，默认10

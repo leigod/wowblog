@@ -47,6 +47,19 @@ from fastapi import Header
 router = APIRouter()
 
 
+def _series_next_article(rows, position: int) -> dict | None:
+    """从按系列顺序排好的行里取下一篇（position 为 1-based 当前篇序号）。"""
+    if position >= len(rows):
+        return None
+    row = rows[position]
+    return {
+        'id': row[0],
+        'title': row[2],
+        'subtitle': row[3],
+        'slug': row[4],
+    }
+
+
 async def _build_series_progress(db: AsyncSession, article) -> dict:
     """给详情接口计算两个维度的「所属系列」进度（第几篇 / 共几篇）。
 
@@ -63,7 +76,13 @@ async def _build_series_progress(db: AsyncSession, article) -> dict:
         )
         s = srow.scalar_one_or_none()
         if s:
-            q = select(modelsArticles.BlogArticle.id, modelsArticles.BlogArticle.pub_time).where(
+            q = select(
+                modelsArticles.BlogArticle.id,
+                modelsArticles.BlogArticle.pub_time,
+                modelsArticles.BlogArticle.title,
+                modelsArticles.BlogArticle.subtitle,
+                modelsArticles.BlogArticle.slug,
+            ).where(
                 modelsArticles.BlogArticle.series_id == article.series_id,
                 modelsArticles.BlogArticle.status == 'published'
             )
@@ -79,6 +98,7 @@ async def _build_series_progress(db: AsyncSession, article) -> dict:
                 "id": s.id, "name": s.name, "slug": s.slug,
                 "description": s.series_desc, "index": idx,
                 "total": len(ids), "source": "site",
+                "next_article": _series_next_article(rows, idx),
             }
 
     # ---- 个人 blog 系列 ----
@@ -90,17 +110,25 @@ async def _build_series_progress(db: AsyncSession, article) -> dict:
         )
         us = urow.scalar_one_or_none()
         if us:
-            q = select(modelsArticles.BlogArticle.id).where(
+            q = select(
+                modelsArticles.BlogArticle.id,
+                modelsArticles.BlogArticle.pub_time,
+                modelsArticles.BlogArticle.title,
+                modelsArticles.BlogArticle.subtitle,
+                modelsArticles.BlogArticle.slug,
+            ).where(
                 modelsArticles.BlogArticle.blog_series_id == article.blog_series_id,
                 modelsArticles.BlogArticle.author == article.author,
                 modelsArticles.BlogArticle.status == 'published'
             ).order_by(modelsArticles.BlogArticle.pub_time.asc())
-            ids = [r[0] for r in (await db.execute(q)).all()]
+            rows = (await db.execute(q)).all()
+            ids = [r[0] for r in rows]
             idx = ids.index(article.id) + 1 if article.id in ids else 1
             result["blog"] = {
                 "id": us.id, "name": us.name, "slug": us.slug,
                 "description": us.description, "index": idx,
                 "total": len(ids), "source": "blog",
+                "next_article": _series_next_article(rows, idx),
             }
 
     return result
@@ -168,6 +196,10 @@ async def get_article_detail(
     progress = await _build_series_progress(db, article_data['article'])
     article_data['series_progress'] = progress['site']
     article_data['blog_series_progress'] = progress['blog']
+
+    # 作者简介：取个人资料「关于我」，前端按是否有值决定是否展示卡片
+    author_user = await crudUsers.get_user_by_id(db, author_id)
+    article_data['profile_bio'] = getattr(author_user, 'profile_bio', None) if author_user else None
 
     return success('success', article_data)
 

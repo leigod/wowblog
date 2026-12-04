@@ -428,6 +428,8 @@ export default {
   'article.detail.no_recommend': 'No recommended articles',
   'article.detail.series_prefix': 'Part of series',
   'article.detail.series_part': 'Part {index} of {total}',
+  'article.detail.series_next': 'Next',
+  'article.detail.about_author': 'About the author',
   'article.detail.more_from_blog': 'More from this blog',
   'article.detail.all_comments': 'All {count} comments',
   'article.detail.reply': 'Reply',

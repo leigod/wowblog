@@ -26,7 +26,7 @@ export default {
   publish: {
     title: 'Publication info',
     article: 'Article',
-    Follower: 'Follower',
+    author: 'Authors',
     articles: 'Articles',
     editblog: 'Edit blog info',
     seeall: 'See all',

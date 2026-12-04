@@ -26,7 +26,7 @@ export default {
   publish: {
     title: '发布信息',
     article: '文章',
-    Follower: '关注者',
+    author: '作者',
     articles: '文章',
     editblog: '编辑博客信息',
     seeall: '查看所有',

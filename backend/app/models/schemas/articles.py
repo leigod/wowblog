@@ -135,6 +135,14 @@ class BlogArticle(BlogArticleBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SeriesNextArticle(BaseModel):
+    """系列内当前文章的下一篇，供详情页卡片「下一个」区跳转。"""
+    id: int
+    title: str
+    subtitle: str | None = None
+    slug: str | None = None
+
+
 class SeriesProgress(BaseModel):
     """详情页「所属系列」卡片：文章在系列中的位置与跳转信息。
 
@@ -148,6 +156,7 @@ class SeriesProgress(BaseModel):
     index: int = 1
     total: int = 1
     source: Literal['site', 'blog'] = 'site'
+    next_article: Optional[SeriesNextArticle] = None
 
 
 class BlogArticleResponse(BaseModel):
@@ -157,6 +166,8 @@ class BlogArticleResponse(BaseModel):
     username: str
     full_name: str
     profile_image: str | None = None
+    # 作者简介（个人资料「关于我」），详情页卡片按是否有值决定是否展示
+    profile_bio: str | None = None
     # 标签列表（不再是字符串）
     tags: List[BlogTag] = []
     # 文章统计数据

@@ -421,6 +421,8 @@ export default {
   'article.detail.no_recommend': '暂无推荐文章',
   'article.detail.series_prefix': '系列：',
   'article.detail.series_part': '第 {index} 篇，共 {total} 篇',
+  'article.detail.series_next': '下一个',
+  'article.detail.about_author': '关于作者',
   'article.detail.more_from_blog': '更多来自该博客的文章',
   'article.detail.all_comments': '全部{count}条评论',
   'article.detail.reply': '回复',

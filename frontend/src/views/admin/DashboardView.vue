@@ -99,8 +99,8 @@
                 <div class="metric-label">{{ t('admin.dashboard.publish.article') }}</div>
               </div>
               <div class="metric-item">
-                <div class="metric-value">{{ publicationData.followerCount }}</div>
-                <div class="metric-label">{{ t('admin.dashboard.publish.Follower') }}</div>
+                <div class="metric-value">{{ publicationData.authorCount }}</div>
+                <div class="metric-label">{{ t('admin.dashboard.publish.author') }}</div>
               </div>
             </div>
             <el-button class="edit-button" size="large" round @click="navigateToSettings">{{
@@ -147,7 +147,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { EditPen, FolderAdd, Setting, DocumentAdd, User, House } from '@element-plus/icons-vue'
-import { getViewTrend, getStatistics, getManageArticlesList, getUserArticleCount } from '@/api/services/articles'
+import { getViewTrend, getStatistics, getManageArticlesList, getAdminDashboardStats } from '@/api/services/articles'
 import { useAppStore } from '@/stores/app'
 import { useMobileDetection } from '@/composables/useMobileDetection'
 
@@ -168,7 +168,7 @@ const statsData = ref({
 // 发布信息数据
 const publicationData = ref({
   articleCount: 0,
-  followerCount: '-'
+  authorCount: 0
 })
 
 // 最新文章列表
@@ -223,15 +223,16 @@ const loadStats = async () => {
 // 加载发布信息
 const loadPublicationInfo = async () => {
   try {
-    // 并行获取文章数量和最新文章列表
-    const [countResponse, articlesResponse] = await Promise.all([
-      getUserArticleCount(appStore.userInfo.username || ''),
+    // 并行获取全站统计与最新文章列表
+    const [statsResponse, articlesResponse] = await Promise.all([
+      getAdminDashboardStats(),
       getManageArticlesList(1, 4, { status: 'published' })
     ])
 
-    // 处理文章数量
-    if (countResponse.code === 1) {
-      publicationData.value.articleCount = countResponse.data.total || 0
+    // 处理全站已发布文章数与开通 blog 的作者数
+    if (statsResponse.code === 1) {
+      publicationData.value.articleCount = statsResponse.data.total_articles || 0
+      publicationData.value.authorCount = statsResponse.data.total_authors || 0
     }
 
     // 处理文章列表
