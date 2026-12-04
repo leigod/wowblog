@@ -1454,6 +1454,29 @@ defineOptions({ name: 'IndexView' })
     width: 144px;
     height: 86px;
   }
+  /* 图片容器同步收窄：桌面固定 179px 而移动端图片 144px，否则右侧空出 35px */
+  .wy-card-body .content .right {
+    width: 144px;
+    height: 86px;
+  }
+
+  /* 卡片 footer：统计行与右侧标签/收藏各占一行，标签可自然折行，收藏跟在标签后 */
+  .wy-card-body .info {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .wy-card-body .info .left {
+    flex-basis: 100%;
+  }
+  .wy-card-body .info .right {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .wy-card-body .info .right .el-divider {
+    display: none;
+  }
 
   .el-main {
     /* gutter 30 的 el-row 用 -15px 负 margin 抵消列内边距，

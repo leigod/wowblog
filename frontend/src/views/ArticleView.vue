@@ -29,7 +29,7 @@
           </div>
         </el-row>
 
-        <el-row justify="center" align="middle">
+        <el-row justify="center" align="middle" class="wy-article-meta-row">
           <div class="wy-article-info" @click="handleAuthorClick" style="cursor: pointer">
             <el-avatar :src="circleUrl" />
           </div>
@@ -2722,11 +2722,18 @@ h3 {
     line-height: 1.55;
     margin-top: 0.75rem;
   }
+  /* 作者信息行：折行时用父级 row-gap 统一控制，避免每项 margin 叠加撑大行距 */
+  .wy-article-meta-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    margin-top: 1rem;
+    margin-bottom: 1.75rem;
+  }
   .wy-article-info {
     font-size: 0.875rem;
     line-height: 1.6;
-    margin-top: 1rem;
-    margin-bottom: 1.75rem;
+    margin-top: 0;
+    margin-bottom: 0;
   }
   .wy-article-content {
     font-size: 1.0625rem;

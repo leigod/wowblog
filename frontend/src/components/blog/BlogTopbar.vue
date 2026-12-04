@@ -315,6 +315,15 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 640px) {
   .bh-topbar-inner { padding: 0 16px; gap: 12px; }
-  .bh-brand-name { display: none; }
+  /* 移动端显示 blog 名称：限宽单行省略，避免挤掉右侧图标组 */
+  .bh-brand { min-width: 0; }
+  .bh-brand-name {
+    display: inline-block;
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+  }
 }
 </style>
