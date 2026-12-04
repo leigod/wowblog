@@ -6,8 +6,8 @@
     <div class="bh-footer-inner">
       <span class="bh-footer-copy">© {{ copyrightYears }} {{ blogTitle }}</span>
       <span class="bh-footer-links">
-        <a href="javascript:;" @click="$router.push('/page/privacy-policy')">隐私政策</a>
-        <a href="javascript:;" @click="$router.push('/page/terms-of-service')">服务协议</a>
+        <a href="https://blog.wow-water.cn/page/privacy-policy" target="_blank" rel="noopener noreferrer">隐私政策</a>
+        <a href="https://blog.wow-water.cn/page/terms-of-service" target="_blank" rel="noopener noreferrer">服务协议</a>
       </span>
       <span class="bh-footer-powered" @click="$router.push('/')">
         <img :src="siteFavicon || '/favicon.ico'" alt="site" class="bh-footer-favicon" />
