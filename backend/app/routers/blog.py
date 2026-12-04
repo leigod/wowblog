@@ -197,9 +197,8 @@ async def get_article_detail(
     article_data['series_progress'] = progress['site']
     article_data['blog_series_progress'] = progress['blog']
 
-    # 作者简介：取个人资料「关于我」，前端按是否有值决定是否展示卡片
-    author_user = await crudUsers.get_user_by_id(db, author_id)
-    article_data['profile_bio'] = getattr(author_user, 'profile_bio', None) if author_user else None
+    # 作者简介：get_article_by_slug 已在联表查询中带回 profile_bio
+    # （此处不再用 get_user_by_id，它返回精简 schema，取不到该字段）
 
     return success('success', article_data)
 

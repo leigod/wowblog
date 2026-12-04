@@ -243,7 +243,7 @@ async def get_article_by_slug(db: AsyncSession, article_slug: str):
     result = await db.execute(
         select(
             models.BlogArticle, models_users.User.full_name, models_users.User.username,
-            models_users.User.profile_image, models_users.User.role
+            models_users.User.profile_image, models_users.User.role, models_users.User.profile_bio
         )
         .join(models_users.User, models.BlogArticle.author == models_users.User.id)
         .where(models.BlogArticle.slug == article_slug)
@@ -253,7 +253,7 @@ async def get_article_by_slug(db: AsyncSession, article_slug: str):
     if not article_with_user:
         return None
 
-    article, full_name, username, profile_image, author_role = article_with_user
+    article, full_name, username, profile_image, author_role, profile_bio = article_with_user
     
     # 处理标签信息
     tags = []
@@ -292,6 +292,7 @@ async def get_article_by_slug(db: AsyncSession, article_slug: str):
         "full_name": full_name,
         "profile_image": profile_image,
         "author_role": author_role,
+        "profile_bio": profile_bio,
         "tags": tags,
         "stat_data": stat_data,
         "series": series,
