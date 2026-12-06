@@ -238,32 +238,33 @@ const matchKeyword = (line: string, start: number): string | null => {
 
 /**
  * 匹配变量（=左侧的标识符）
+ *
+ * 注意：调用方会执行 `j += match.length` 来推进扫描索引，因此本函数返回的
+ * 字符串必须严格是「从 start 开始的连续子串」，长度必须等于实际消费的字符数。
+ * 绝不能对结果做 trim 或跨位置取词——旧实现用 `line.indexOf('=', start)` 再
+ * trim，会把前导空格吃掉并让索引停错位置，导致 `const saved` 渲染成
+ * `constsavedd`（空格丢失 + 末字母重复）。
  */
 const matchVariable = (line: string, start: number): string | null => {
   if (!line || start >= line.length) return null;
-  
-  // 查找等号
-  const equalsIndex = line.indexOf('=', start);
-  if (equalsIndex === -1 || equalsIndex <= start) {
-    return null;
-  }
-  
-  // 提取等号左侧的内容
-  const leftSide = line.substring(start, equalsIndex).trim();
-  
-  // 检查左侧是否是一个有效的变量名（字母、数字、下划线）
-  if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(leftSide)) {
-    // 确保变量名不是关键字
-    const keywords = ['if', 'else', 'for', 'while', 'def', 'class', 'import', 'from'];
-    if (!keywords.includes(leftSide.toLowerCase())) {
-      // 确保左侧没有其他运算符
-      if (!leftSide.includes('+') && !leftSide.includes('-') && !leftSide.includes('*') && !leftSide.includes('/')) {
-        return leftSide;
-      }
-    }
-  }
-  
-  return null;
+
+  // 只能从当前字符开始匹配标识符；空格、标点等一律返回 null，交给普通字符分支
+  if (!/[a-zA-Z_]/.test(line[start])) return null;
+
+  const match = /^[a-zA-Z_][a-zA-Z0-9_]*/.exec(line.substring(start));
+  if (!match) return null;
+
+  const identifier = match[0];
+
+  // 标识符之后（允许空白）必须是单个赋值号 =，排除 == / === / => / >= / <= / !=
+  const afterStart = start + identifier.length;
+  if (!/^[ \t]*=(?![=>])/.test(line.substring(afterStart))) return null;
+
+  // 关键字按关键字着色，不当作变量
+  const keywords = ['if', 'else', 'for', 'while', 'def', 'class', 'import', 'from'];
+  if (keywords.includes(identifier.toLowerCase())) return null;
+
+  return identifier;
 };
 
 /**
