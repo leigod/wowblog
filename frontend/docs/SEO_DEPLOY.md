@@ -35,11 +35,13 @@
 
 ```apache
     # —— SEO：爬虫 UA 分流到后端 SSR ——
+    # 注意：vhost（server context）下 RewriteRule 的 pattern 必须带前导 "/"，
+    # 与 .htaccess（directory context）不同。站点现有的 WebSocket 规则 ^/ws 即为此写法。
     RewriteEngine On
-    RewriteRule ^sitemap\.xml$ http://127.0.0.1:8000/seo/sitemap.xml [P,L]
-    RewriteRule ^robots\.txt$  http://127.0.0.1:8000/seo/robots.txt  [P,L]
+    RewriteRule ^/sitemap\.xml$  http://127.0.0.1:8000/seo/sitemap.xml [P,L]
+    RewriteRule ^/robots\.txt$   http://127.0.0.1:8000/seo/robots.txt  [P,L]
     RewriteCond %{HTTP_USER_AGENT} (Baiduspider|Googlebot|bingbot|Bingpreview|360Spider|Sogou|YisouSpider|Bytespider|Yandex|DuckDuckBot|facebookexternalhit|Twitterbot|Slurp|Applebot) [NC]
-    RewriteRule ^article/([^/]+)/?$ http://127.0.0.1:8000/seo/article/$1 [P,L]
+    RewriteRule ^/article/([^/]+)/?$ http://127.0.0.1:8000/seo/article/$1 [P,L]
 ```
 
 保存后执行 `apachectl -t` 检查语法，通过后 `apachectl graceful` 平滑重启。
