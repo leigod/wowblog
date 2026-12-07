@@ -14,7 +14,7 @@ from app.exceptions import (
     sqlalchemy_exception_handler,
     general_exception_handler
 )
-from app.routers import blog, users, media, auth, docbook, doc, notifications, admin_comments, member_invitations, websocket
+from app.routers import blog, users, media, auth, docbook, doc, notifications, admin_comments, member_invitations, websocket, seo
 from app.routers import admin_logs, api_tokens, mcp
 from app.middleware.admin_audit import admin_audit_middleware
 from app.internal import admin, upload, articles, creator
@@ -154,6 +154,9 @@ app.include_router(member_invitations.router, prefix='/api', tags=['member_invit
 
 # WebSocket 路由
 app.include_router(websocket.router, prefix='/api', tags=['websocket'])
+
+# SEO 专用路由（不带 /api 前缀，供 Apache 按爬虫 UA 内部代理到 /seo/...）
+app.include_router(seo.router, tags=['seo'])
 
 
 

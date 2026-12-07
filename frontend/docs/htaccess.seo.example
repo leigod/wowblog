@@ -1,0 +1,28 @@
+# ============================================================
+# wowblog SEO 分流规则
+#
+# 作用：搜索引擎爬虫访问文章页时，内部代理到后端 /seo/article/{slug}，
+#       拿到服务端渲染的完整 HTML；普通用户继续走 Vite SPA。
+#
+# 部署：把本文件内容追加到网站根目录的 .htaccess（不是替换，
+#       若已有其他规则请保留）。Apache 需已加载 mod_rewrite 与 mod_proxy
+#       （当前站点配置里 /api/ 反代已在用 mod_proxy，满足）。
+#
+# 前提：后端已部署 /seo/article/{slug}、/seo/sitemap.xml、/seo/robots.txt
+# ============================================================
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # ---------- 1. sitemap.xml / robots.txt 代理到后端 ----------
+    # 后端动态生成，收录全部已发布文章；避免返回 SPA 空壳
+    RewriteRule ^sitemap\.xml$ http://127.0.0.1:8000/seo/sitemap.xml [P,L]
+    RewriteRule ^robots\.txt$  http://127.0.0.1:8000/seo/robots.txt  [P,L]
+
+    # ---------- 2. 爬虫 UA 访问文章页 → 后端 SEO HTML ----------
+    # 只匹配 /article/xxx，不影响 /api/、/static/、/assets/ 等
+    RewriteCond %{HTTP_USER_AGENT} (Baiduspider|Googlebot|bingbot|Bingpreview|360Spider|Sogou|YisouSpider|Bytespider|Yandex|DuckDuckBot|facebookexternalhit|Twitterbot|Slurp|Applebot) [NC]
+    RewriteRule ^article/([^/]+)/?$ http://127.0.0.1:8000/seo/article/$1 [P,L]
+
+    # ---------- 3. 其余路径保持原样（FallbackResource 兜底到 index.html）----------
+</IfModule>
