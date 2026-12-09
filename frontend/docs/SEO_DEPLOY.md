@@ -18,7 +18,6 @@
   - `GET /seo/sitemap.xml` — 动态站点地图，只收录已发布文章
   - `GET /seo/robots.txt` — robots 规则
 - `app/main.py`（已改）：注册 seo 路由（无 `/api` 前缀）
-- `deploy/apache-seo-routes.conf.example`（新增）：vhost 规则完整版备份
 
 **注意**：SEO 路由是只读的，不写浏览记录、不增加阅读数，爬虫流量不会污染统计。
 
