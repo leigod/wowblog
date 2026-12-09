@@ -1,0 +1,32 @@
+# Apache SEO 分流规则片段 —— 首页与分类页
+#
+# 用途：搜索引擎爬虫访问 / 和 /category/{slug} 时，内部代理到
+#       FastAPI 的 /seo/index 与 /seo/category/{slug}；普通用户仍走 SPA。
+# 前提：现有配置已能把 /seo/article/{slug} 分流到后端（已实测生效）。
+#
+# 部署方法：把本文件末尾的规则追加到现有 VirtualHost 的 SEO 分流块中，
+#           与 article 规则并列，且放在通用 FallbackResource 之前。
+#           不要整体替换现有配置——那份配置未入库，本片段只做增量补充。
+#
+# 替换目标要跟现有风格一致：
+#   - 现有规则用 [PT] 交给 ProxyPass 处理 → 按本文件原样使用 /seo/...
+#   - 现有规则用 [P] 直接代理 → 把目标改为后端完整地址，例如
+#     http://127.0.0.1:8000/seo/index
+#     http://127.0.0.1:8000/seo/category/$1
+#
+# 改完执行：sudo apachectl configtest && sudo systemctl reload apache2
+
+RewriteEngine On
+
+# 标记搜索引擎爬虫（UA 列表与现有 article 分流保持一致）
+RewriteCond %{HTTP_USER_AGENT} (Googlebot|Google-InspectionTool|Bingbot|Baiduspider|YandexBot|Sogou|360Spider|Applebot) [NC]
+RewriteRule ^ - [E=SEO_CRAWLER:1]
+
+# 首页 → /seo/index
+RewriteCond %{ENV:SEO_CRAWLER} =1
+RewriteRule ^/$ /seo/index [QSA,L,PT]
+
+# 分类页 → /seo/category/{slug}
+# slug 限定字母数字、下划线、连字符，避免误匹配其他路径
+RewriteCond %{ENV:SEO_CRAWLER} =1
+RewriteRule ^/category/([A-Za-z0-9_-]+)/?$ /seo/category/$1 [QSA,L,PT]
