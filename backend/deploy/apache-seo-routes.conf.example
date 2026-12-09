@@ -16,17 +16,29 @@
 #
 # 改完执行：sudo apachectl configtest && sudo systemctl reload apache2
 
+# —— SEO：爬虫 UA 分流到后端 SSR（vhost 版：pattern 必须带前导 /）——
+# 整段替换原有 SEO 分流块；放在通用 FallbackResource 之前。
+# 改完执行：apachectl configtest && systemctl reload apache2
+
 RewriteEngine On
 
-# 标记搜索引擎爬虫（UA 列表与现有 article 分流保持一致）
-RewriteCond %{HTTP_USER_AGENT} (Googlebot|Google-InspectionTool|Bingbot|Baiduspider|YandexBot|Sogou|360Spider|Applebot) [NC]
+# 1) sitemap / robots：所有 UA 都走后端动态生成（本就是给爬虫看的）
+RewriteRule ^/sitemap\.xml$  http://127.0.0.1:8000/seo/sitemap.xml [P,L]
+RewriteRule ^/robots\.txt$   http://127.0.0.1:8000/seo/robots.txt  [P,L]
+
+# 2) 搜索引擎爬虫 UA：集中标记一处，新增爬虫只改本行
+#    含 Google-InspectionTool —— GSC「网址检查」工具用它，加上后你能直接在 GSC 看到 SEO 页面
+RewriteCond %{HTTP_USER_AGENT} (Baiduspider|Googlebot|Google-InspectionTool|bingbot|Bingpreview|360Spider|Sogou|YisouSpider|Bytespider|Yandex|DuckDuckBot|facebookexternalhit|Twitterbot|Slurp|Applebot) [NC]
 RewriteRule ^ - [E=SEO_CRAWLER:1]
 
-# 首页 → /seo/index
+# 3) 爬虫专用：首页 → /seo/index
 RewriteCond %{ENV:SEO_CRAWLER} =1
-RewriteRule ^/$ /seo/index [QSA,L,PT]
+RewriteRule ^/$ http://127.0.0.1:8000/seo/index [P,L]
 
-# 分类页 → /seo/category/{slug}
-# slug 限定字母数字、下划线、连字符，避免误匹配其他路径
+# 4) 爬虫专用：分类页 → /seo/category/{slug}
 RewriteCond %{ENV:SEO_CRAWLER} =1
-RewriteRule ^/category/([A-Za-z0-9_-]+)/?$ /seo/category/$1 [QSA,L,PT]
+RewriteRule ^/category/([^/]+)/?$ http://127.0.0.1:8000/seo/category/$1 [P,L]
+
+# 5) 爬虫专用：文章页 → /seo/article/{slug}（原规则，行为等价）
+RewriteCond %{ENV:SEO_CRAWLER} =1
+RewriteRule ^/article/([^/]+)/?$ http://127.0.0.1:8000/seo/article/$1 [P,L]

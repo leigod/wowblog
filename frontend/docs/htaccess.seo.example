@@ -19,10 +19,21 @@
     RewriteRule ^sitemap\.xml$ http://127.0.0.1:8000/seo/sitemap.xml [P,L]
     RewriteRule ^robots\.txt$  http://127.0.0.1:8000/seo/robots.txt  [P,L]
 
-    # ---------- 2. 爬虫 UA 访问文章页 → 后端 SEO HTML ----------
-    # 只匹配 /article/xxx，不影响 /api/、/static/、/assets/ 等
-    RewriteCond %{HTTP_USER_AGENT} (Baiduspider|Googlebot|bingbot|Bingpreview|360Spider|Sogou|YisouSpider|Bytespider|Yandex|DuckDuckBot|facebookexternalhit|Twitterbot|Slurp|Applebot) [NC]
+    # ---------- 2. 搜索引擎爬虫 UA：集中标记一处，新增爬虫只改本行 ----------
+    # 含 Google-InspectionTool —— GSC「网址检查」工具用它
+    RewriteCond %{HTTP_USER_AGENT} (Baiduspider|Googlebot|Google-InspectionTool|bingbot|Bingpreview|360Spider|Sogou|YisouSpider|Bytespider|Yandex|DuckDuckBot|facebookexternalhit|Twitterbot|Slurp|Applebot) [NC]
+    RewriteRule ^ - [E=SEO_CRAWLER:1]
+
+    # ---------- 3. 爬虫专用：首页 / 分类页 / 文章页 → 后端 SEO HTML ----------
+    # .htaccess（directory context）pattern 不带前导 /
+    RewriteCond %{ENV:SEO_CRAWLER} =1
+    RewriteRule ^$ http://127.0.0.1:8000/seo/index [P,L]
+
+    RewriteCond %{ENV:SEO_CRAWLER} =1
+    RewriteRule ^category/([^/]+)/?$ http://127.0.0.1:8000/seo/category/$1 [P,L]
+
+    RewriteCond %{ENV:SEO_CRAWLER} =1
     RewriteRule ^article/([^/]+)/?$ http://127.0.0.1:8000/seo/article/$1 [P,L]
 
-    # ---------- 3. 其余路径保持原样（FallbackResource 兜底到 index.html）----------
+    # ---------- 4. 其余路径保持原样（FallbackResource 兜底到 index.html）----------
 </IfModule>
