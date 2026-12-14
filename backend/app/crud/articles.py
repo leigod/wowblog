@@ -20,6 +20,33 @@ from datetime import datetime, timedelta
 # 文章状态白名单（与 schemas.ArticleStatus 保持一致；pending = 待审核发布）
 ARTICLE_STATUSES = ['draft', 'pending', 'published', 'scheduled', 'deleted']
 
+# 管理后台「条件」筛选字段映射：conditions 值 -> 真正的 ORM 布尔列
+# 与 schemas.BlogArticleListRequest.conditions 的白名单保持一致
+CONDITION_COLUMN_MAP = {
+    'is_pin': models.BlogArticle.is_pin,
+    'is_featured': models.BlogArticle.is_featured,
+    'is_recommend': models.BlogArticle.is_recommend,
+}
+
+
+def build_condition_filter(reqdata):
+    """根据 reqdata.conditions 构造 OR 过滤条件（满足任一勾选条件即命中）。
+
+    conditions 支持 list（前端正常传法）或逗号分隔字符串（兼容/容错）。
+    未勾选/值空时返回 None，调用方据此跳过 where。
+    """
+    if not reqdata or not getattr(reqdata, 'conditions', None):
+        return None
+    raw = reqdata.conditions
+    if isinstance(raw, str):
+        values = [v.strip() for v in raw.split(',') if v.strip()]
+    else:
+        values = [str(v).strip() for v in raw]
+    columns = [CONDITION_COLUMN_MAP[v] for v in values if v in CONDITION_COLUMN_MAP]
+    if not columns:
+        return None
+    return or_(*[col == 1 for col in columns])
+
 
 # 获取不同状态文章列表总数
 async def get_articles_count_by_status(db: AsyncSession):
@@ -82,6 +109,9 @@ async def get_articles_count(db: AsyncSession, reqdata: schemas.BlogArticleListR
         
         if reqdata.keyword and reqdata.keyword != '':
             query = query.where(models.BlogArticle.title.like(f'%{reqdata.keyword}%'))
+        condition_filter = build_condition_filter(reqdata)
+        if condition_filter is not None:
+            query = query.where(condition_filter)
     result = await db.execute(query)
     return result.scalar_one_or_none()
 
@@ -154,6 +184,9 @@ async def get_articles(db: AsyncSession, skip: int = 0, limit: int = 100, reqdat
         
         if reqdata.keyword and reqdata.keyword != '':
             query = query.where(models.BlogArticle.title.like(f'%{reqdata.keyword}%'))
+        condition_filter = build_condition_filter(reqdata)
+        if condition_filter is not None:
+            query = query.where(condition_filter)
     result = await db.execute(query)
     articles_with_user_info = []
     for row in result.all():

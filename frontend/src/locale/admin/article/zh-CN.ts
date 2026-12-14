@@ -30,6 +30,12 @@ export default {
       start_date: '开始日期',
       end_date: '结束日期'
     },
+    conditions: {
+      tab_title: '条件',
+      pin: '置顶',
+      featured: '加精',
+      recommend: '首页推荐'
+    },
     table: {
       head: {
         title: '文章标题',

@@ -94,6 +94,8 @@ class BlogArticleListRequest(BaseModel):
     authors: str | List[int] | None = None
     time: ArticleTimeSearch | None = None
     status: ArticleStatus | None = None
+    # 管理后台「条件」筛选：置顶/加精/首页推荐，可多选（OR 关系）
+    conditions: List[Literal['is_pin', 'is_featured', 'is_recommend']] | str | None = None
 
 
 class HomeArticleListRequest(BaseModel):

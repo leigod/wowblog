@@ -12,6 +12,8 @@ export interface ArticleSearchParams {
   tags?: string | number[] | null
   time?: ArticleTimeSearchParams | null
   status?: ArticleStatus | null
+  /** 条件筛选（可多选，OR 关系）：置顶/加精/首页推荐 */
+  conditions?: Array<'is_pin' | 'is_featured' | 'is_recommend'> | null
 }
 
 /**

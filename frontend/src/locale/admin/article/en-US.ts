@@ -30,6 +30,12 @@ export default {
       start_date: 'Start Date',
       end_date: 'End Date'
     },
+    conditions: {
+      tab_title: 'Conditions',
+      pin: 'Pinned',
+      featured: 'Featured',
+      recommend: 'Recommended'
+    },
     table: {
       head: {
         title: 'Title',

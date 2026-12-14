@@ -58,6 +58,7 @@
           <el-tab-pane :label="t('admin.article.list.authors')" name="authors" />
           <el-tab-pane :label="t('admin.article.list.tags')" name="tags" />
           <el-tab-pane :label="t('admin.article.list.date.tab_title')" name="date" />
+          <el-tab-pane :label="t('admin.article.list.conditions.tab_title')" name="conditions" />
         </el-tabs>
 
         <div class="filter-content">
@@ -147,6 +148,14 @@
               @change="handleDateConfirm"
               class="custom-date-picker"
             />
+          </template>
+
+          <template v-if="activeFilterTab === 'conditions'">
+            <el-checkbox-group v-model="selectedConditions" class="conditions-list">
+              <el-checkbox value="is_pin">{{ t('admin.article.list.conditions.pin') }}</el-checkbox>
+              <el-checkbox value="is_featured">{{ t('admin.article.list.conditions.featured') }}</el-checkbox>
+              <el-checkbox value="is_recommend">{{ t('admin.article.list.conditions.recommend') }}</el-checkbox>
+            </el-checkbox-group>
           </template>
         </div>
 
@@ -607,6 +616,8 @@ const showFilterDialog = ref(false)
 const activeFilterTab = ref('authors')
 const selectedAuthors = ref<string[]>([])
 const selectedTags = ref<string[]>([])
+// 条件筛选（可多选，OR 关系）：is_pin / is_featured / is_recommend
+const selectedConditions = ref<Array<'is_pin' | 'is_featured' | 'is_recommend'>>([])
 const authorsList = ref<any[]>([])
 const tagsList = ref<any[]>([])
 const authorSearchTerm = ref('')
@@ -653,7 +664,11 @@ const handleEdit = (article: any) => {
 
 const applyFilters = () => {
   // Apply filter logic here
-  console.log('Applied filters:', { authors: selectedAuthors.value, tags: selectedTags.value })
+  console.log('Applied filters:', {
+    authors: selectedAuthors.value,
+    tags: selectedTags.value,
+    conditions: selectedConditions.value
+  })
   loadArticles()
   showFilterDialog.value = false
 }
@@ -973,7 +988,8 @@ const loadArticles = async () => {
     status: activeStatus.value as 'draft' | 'pending' | 'published' | 'scheduled' | 'deleted' | null,
     authors: null,
     tags: null,
-    time: null
+    time: null,
+    conditions: null
   }
   if (activeStatus.value === 'published') {
     params.status = 'published'
@@ -1001,6 +1017,9 @@ const loadArticles = async () => {
   }
   if (selectedTags.value.length > 0) {
     params.tags = selectedTags.value.join(',')
+  }
+  if (selectedConditions.value.length > 0) {
+    params.conditions = [...selectedConditions.value]
   }
 
   if (selectedDateRange.value == 'previousDay') {
@@ -1244,7 +1263,8 @@ const handleSearch = async () => {
 }
 
 .authors-list,
-.tags-list {
+.tags-list,
+.conditions-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
