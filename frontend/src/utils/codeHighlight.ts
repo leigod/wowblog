@@ -45,6 +45,8 @@ const applySyntaxHighlight = (codeContent: string): string => {
   const lines = codeContent.split('\n');
   const highlightedLines: string[] = [];
   let inBlockComment = false;
+  // HTML 注释可能跨行，且后端返回的是转义后的 &lt;!-- --&gt;
+  let inHtmlComment = false;
   
   // 逐行处理代码
   for (const currentLine of lines) {
@@ -52,6 +54,22 @@ const applySyntaxHighlight = (codeContent: string): string => {
     let j = 0;
     
     while (j < currentLine.length) {
+      // 处于跨行 HTML 注释中：整行都算注释，直到遇到结束标记。
+      // 必须放在最前面，否则注释中间行会被关键字/数字等规则抢先着色。
+      if (inHtmlComment) {
+        const endMark = currentLine.indexOf('--&gt;') !== -1 ? '--&gt;' :
+          currentLine.indexOf('-->') !== -1 ? '-->' : ''
+        if (endMark) {
+          const idx = currentLine.indexOf(endMark)
+          processedLine += wrapWithClass(currentLine.substring(j, idx + endMark.length), 'hljs-comment')
+          j = idx + endMark.length
+          inHtmlComment = false
+          continue
+        }
+        processedLine += wrapWithClass(currentLine.substring(j), 'hljs-comment')
+        break
+      }
+
       // 检查块注释 /* */
       if (currentLine.substring(j, j + 2) === '/*' && !inBlockComment) {
         inBlockComment = true;
@@ -94,18 +112,26 @@ const applySyntaxHighlight = (codeContent: string): string => {
       }
       
       // 检查HTML注释 <!-- -->
-      if (currentLine.substring(j, j + 4) === '<!--') {
-        const htmlCommentEnd = currentLine.indexOf('-->', j + 4);
+      // 后端 content 里的代码块是转义后的文本，注释实际形态为 &lt;!-- ... --&gt;，
+      // 必须同时识别这两种形态，否则注释内容会被错误拆成关键字/数字/字符串着色。
+      const htmlCommentStart = currentLine.startsWith('<!--', j) ? '<!--' :
+        currentLine.startsWith('&lt;!--', j) ? '&lt;!--' : ''
+      if (htmlCommentStart) {
+        const htmlCommentEndMark = htmlCommentStart === '<!--' ? '-->' : '--&gt;'
+        const htmlCommentEnd = currentLine.indexOf(htmlCommentEndMark, j + htmlCommentStart.length)
         if (htmlCommentEnd !== -1) {
-          processedLine += wrapWithClass(currentLine.substring(j, htmlCommentEnd + 3), 'hljs-comment');
-          j = htmlCommentEnd + 3;
+          const end = htmlCommentEnd + htmlCommentEndMark.length
+          processedLine += wrapWithClass(currentLine.substring(j, end), 'hljs-comment')
+          j = end
         } else {
-          processedLine += wrapWithClass(currentLine.substring(j), 'hljs-comment');
-          break;
+          // 跨行注释：当前行余下部分算注释，后续行继续按注释处理
+          processedLine += wrapWithClass(currentLine.substring(j), 'hljs-comment')
+          inHtmlComment = true
+          break
         }
-        continue;
+        continue
       }
-      
+
       // 检查字符串 "..."
       if (currentLine[j] === '"') {
         const stringEnd = findStringEnd(currentLine, j, '"');

@@ -2969,6 +2969,12 @@ h3 {
     font-family: 'JetBrainsMono', monospace;
     margin: 1.5rem 0;
     padding: 0.75rem 1rem;
+    /* 长代码行不换行，由容器自身横向滚动，避免撑破正文版心 */
+    overflow-x: auto;
+    white-space: pre;
+    max-width: 100%;
+    box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
 
     code {
       background: none;
@@ -2976,12 +2982,14 @@ h3 {
       font-size: 0.8rem;
       padding: 0;
       caret-color: var(--white);
+      white-space: pre;
     }
 
-    /* Code styling */
+    /* Code styling：注释按 IDE 习惯用暗绿 + 斜体 */
     .hljs-comment,
     .hljs-quote {
-      color: #616161;
+      color: #6a9955;
+      font-style: italic;
     }
 
     .hljs-variable,
